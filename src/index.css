@@ -636,3 +636,4 @@ p.muted a, .card p > a { color: var(--brand); text-decoration: underline; text-u
 .legend-chip .map-pin { position: static; transform: none; display: inline-flex; }
 .map-dash { width: 1.25rem; border-top: 2px dashed var(--brand); }
 .check-row { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.75rem; }
+.trip-times { display: grid; gap: 0.125rem; margin-top: 0.5rem; }

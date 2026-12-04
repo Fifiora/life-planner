@@ -82,6 +82,43 @@ export function airportQuery(text: string): string {
 
 export const milesBetween = (a: LatLng, b: LatLng) => distanceKm(a, b) * 0.621371
 
+/** A rough drive time from a straight-line distance, used only when the road route cannot be fetched. */
+export function estimateDriveHours(miles: number): number {
+  return Math.round(((miles * 1.2) / 60) * 10) / 10
+}
+
+export interface Route { minutes: number; miles: number }
+
+/** The real driving route from the OSRM service (OpenStreetMap roads, no live traffic). Null when there is no road route. */
+export async function driveRoute(from: LatLng, to: LatLng, fetcher: typeof fetch = fetch): Promise<Route | null> {
+  const url = `https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=false`
+  const res = await fetcher(url, { headers: { Accept: 'application/json' } })
+  if (!res.ok) throw new Error('The driving route is not available right now')
+  const body = (await res.json()) as { code?: string; routes?: { duration: number; distance: number }[] }
+  const r = body.routes?.[0]
+  if (!r || !Number.isFinite(r.duration) || !Number.isFinite(r.distance)) return null
+  return { minutes: Math.round(r.duration / 60), miles: r.distance / 1609.344 }
+}
+
+/** Typical gate-to-gate time: about half an hour of taxi, climb and descent, then cruise (slower on short hops). */
+export function flightMinutes(straightMiles: number): number {
+  const mph = straightMiles < 250 ? 350 : straightMiles < 600 ? 420 : straightMiles < 2000 ? 480 : 500
+  return Math.round((0.5 + straightMiles / mph) * 60)
+}
+
+export function duration(minutes: number): string {
+  const m = Math.max(0, Math.round(minutes))
+  if (m < 60) return `${m} min`
+  const h = Math.floor(m / 60)
+  const r = m % 60
+  return r === 0 ? `${h} h` : `${h} h ${String(r).padStart(2, '0')} min`
+}
+
+export const googleDirections = (from: LatLng, to: LatLng, mode: 'driving' | 'transit' = 'driving') =>
+  `https://www.google.com/maps/dir/?api=1&origin=${from.lat},${from.lng}&destination=${to.lat},${to.lng}&travelmode=${mode}`
+
+export const milesBetween = (a: LatLng, b: LatLng) => distanceKm(a, b) * 0.621371
+
 /** A rough drive time from a straight-line distance: roads run about 20% longer than the crow flies, at about 60 mph. */
 export function estimateDriveHours(miles: number): number {
   return Math.round(((miles * 1.2) / 60) * 10) / 10

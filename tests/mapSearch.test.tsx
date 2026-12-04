@@ -6,7 +6,9 @@ import { renderScreen, saved, seedPlanner } from './seed'
 
 const austin = { lat: '30.2672', lon: '-97.7431', display_name: 'Austin, Travis County, Texas, United States' }
 const houston = { lat: '29.7604', lon: '-95.3698', display_name: 'Houston, Harris County, Texas, United States' }
-const answer = (rows: unknown[]) => vi.fn(async () => ({ ok: true, json: async () => rows }))
+const ROUTE = { code: 'Ok', routes: [{ duration: 9900, distance: 260000 }] }
+/** Nominatim gets the rows; the OSRM road route gets a 2 h 45 min drive. */
+const answer = (rows: unknown[], route: unknown = ROUTE) => vi.fn(async (url: string) => ({ ok: true, json: async () => (String(url).includes('router.project-osrm.org') ? route : rows) }))
 
 beforeEach(() => {
   vi.restoreAllMocks()
@@ -26,7 +28,7 @@ describe('map search and starting point', () => {
     expect(await screen.findByTestId('home-line')).toHaveTextContent('No starting point yet')
     await search('Houston')
     const card = await screen.findByLabelText('Selected place')
-    expect(within(card).getByText(/Set a starting point to see how far/)).toBeInTheDocument()
+    expect(within(card).getByText(/Set a starting point to see the drive and flight time/)).toBeInTheDocument()
     await userEvent.click(within(card).getByRole('button', { name: 'Use as starting point' }))
     await waitFor(() => expect(screen.getByTestId('home-line')).toHaveTextContent('Starting point: Houston, Harris County'))
     const rows = saved('settings')
@@ -41,16 +43,35 @@ describe('map search and starting point', () => {
     await screen.findByTestId('home-line')
     await search('Austin')
     const card = await screen.findByLabelText('Selected place')
-    expect(within(card).getByText(/mi from Houston, Harris County/)).toBeInTheDocument()
+    expect(within(card).getByText(/From Houston, Harris County/)).toBeInTheDocument()
+    expect(await within(card).findByText(/2 h 45 min \(162 mi by road\)/)).toBeInTheDocument()
+    expect(within(card).getByText(/about 1 h \d\d min gate to gate \(146 mi straight line\)/)).toBeInTheDocument()
+    expect(within(card).getByRole('link', { name: 'Compare in Google Maps' })).toHaveAttribute('href', expect.stringContaining('origin=29.7604,-95.3698&destination=30.2672,-97.7431'))
     expect(container.querySelector('.map-pin.found')).not.toBeNull()
     expect(container.querySelector('.map-pin.home')).not.toBeNull()
     await userEvent.click(within(card).getByRole('button', { name: 'Add to wishlist' }))
     await waitFor(() => expect(saved('places')).toHaveLength(1))
     expect(saved('places')[0]).toMatchObject({ name: 'Austin', visited: false, lat: 30.2672 })
-    expect(saved('places')[0].drive_hours).toBeGreaterThan(2)
+    expect(saved('places')[0].drive_hours).toBe(2.8)
     expect(screen.queryByLabelText('Selected place')).toBeNull()
     expect(container.querySelector('.travel-map .map-pin.wish')).not.toBeNull()
     expect(await screen.findByText(/mi from Houston/)).toBeInTheDocument()
+  })
+
+  it('says when there is no road route or the route service is down, and still offers the flight time', async () => {
+    localStorage.setItem('lp.data.settings', JSON.stringify([{ id: 'h1', key: 'home_lat', value: '29.7604' }, { id: 'h2', key: 'home_lng', value: '-95.3698' }, { id: 'h3', key: 'home_name', value: 'Houston, Harris County' }]))
+    vi.stubGlobal('fetch', answer([austin], { code: 'NoRoute', routes: [] }))
+    renderScreen(<Travel />)
+    await screen.findByTestId('home-line')
+    await search('Austin')
+    const card = await screen.findByLabelText('Selected place')
+    expect(await within(card).findByText(/no road route/)).toBeInTheDocument()
+    expect(within(card).getByText(/gate to gate/)).toBeInTheDocument()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).includes('osrm') ? { ok: false } : { ok: true, json: async () => [austin] })))
+    await userEvent.click(within(card).getByRole('button', { name: 'Clear' }))
+    await userEvent.clear(screen.getByLabelText('Search for a place'))
+    await search('Austin')
+    expect(await within(await screen.findByLabelText('Selected place')).findByText(/not available right now/)).toBeInTheDocument()
   })
 
   it('records a place as been here with the date, and shows it as been on the map', async () => {

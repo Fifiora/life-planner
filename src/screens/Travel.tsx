@@ -14,7 +14,7 @@ import { Icon } from '../ui/Icon'
 import { FlightForm } from '../ui/FlightForm'
 import { TravelMap, type MapArc, type MapPin } from '../ui/TravelMap'
 import { MapSearch, type Home } from '../ui/MapSearch'
-import { distanceKm, miles, milesBetween, type Found } from '../lib/geo'
+import { distanceKm, duration, flightMinutes, miles, milesBetween, type Found } from '../lib/geo'
 import { KIND_LABEL, placePins, type PinKind } from '../lib/mapPins'
 import { newId } from '../lib/ids'
 import { useSettings } from '../data/useSettings'
@@ -72,7 +72,7 @@ export default function Travel() {
             {shortDate(f.depart_date)}{f.return_date ? ` – ${shortDate(f.return_date)}` : ''}
             {f.airline || f.flight_number ? ` · ${[f.airline, f.flight_number].filter(Boolean).join(' ')}` : ''}
             {f.cost ? ` · ${money(f.cost)}` : ''}
-            {km ? ` · ${Math.round(km * 0.621371).toLocaleString()} mi` : ''}
+            {km ? ` · ${Math.round(km * 0.621371).toLocaleString()} mi · about ${duration(flightMinutes(km * 0.621371))}` : ''}
           </span>
           {(forPlace || f.confirmation) && <span className="muted small block-text">{[forPlace ? `For ${forPlace}` : null, f.confirmation ? `Confirmation ${f.confirmation}` : null].filter(Boolean).join(' · ')}</span>}
           {f.notes && <span className="muted small block-text">{f.notes}</span>}
@@ -107,7 +107,7 @@ export default function Travel() {
         <button type="button" className="plain-btn" onClick={() => setEditing(p)}>
           <strong style={{ textDecoration: p.visited ? 'line-through' : undefined }}>{p.name}</strong>
         </button>
-        <span className="muted small block-text">{p.drive_hours} h drive{p.est_cost ? ` · ~${money(p.est_cost)}` : ''}{home && p.lat != null && p.lng != null ? ` · ${miles(milesBetween(home, { lat: p.lat, lng: p.lng }))} from ${home.label.split(',')[0]}` : ''}{p.visited ? ` · visited${p.visited_on ? ` ${monthLabel(p.visited_on.slice(0, 7))}` : ''}` : ''}</span>
+        <span className="muted small block-text">{p.drive_hours} h drive{p.est_cost ? ` · ~${money(p.est_cost)}` : ''}{home && p.lat != null && p.lng != null ? ` · ${miles(milesBetween(home, { lat: p.lat, lng: p.lng }))} from ${home.label.split(',')[0]}, flight about ${duration(flightMinutes(milesBetween(home, { lat: p.lat, lng: p.lng })))}` : ''}{p.visited ? ` · visited${p.visited_on ? ` ${monthLabel(p.visited_on.slice(0, 7))}` : ''}` : ''}</span>
         {p.notes && <span className="muted small block-text">{p.notes}</span>}
       </span>
       <button type="button" className="btn btn-small" onClick={() => { setPlanning(p); setMonth(monthKeyCT()) }}>Plan</button>

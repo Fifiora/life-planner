@@ -1,5 +1,5 @@
-import { useId, useState, type FormEvent } from 'react'
-import { estimateDriveHours, findPlaces, miles, milesBetween, type Found, type LatLng } from '../lib/geo'
+import { useEffect, useId, useState, type FormEvent } from 'react'
+import { driveRoute, duration, estimateDriveHours, findPlaces, flightMinutes, googleDirections, miles, milesBetween, type Found, type LatLng, type Route } from '../lib/geo'
 
 export interface Home extends LatLng { label: string }
 
@@ -18,6 +18,16 @@ export function MapSearch({
   const [picked, setPicked] = useState<Found | null>(null)
   const [note, setNote] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [route, setRoute] = useState<Route | null | 'loading' | 'failed'>(null)
+
+  // The driving route from the starting point to the chosen place.
+  useEffect(() => {
+    if (!picked || !home) { setRoute(null); return }
+    let alive = true
+    setRoute('loading')
+    driveRoute(home, picked).then((r) => alive && setRoute(r), () => alive && setRoute('failed'))
+    return () => { alive = false }
+  }, [picked, home?.lat, home?.lng]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function search(e: FormEvent) {
     e.preventDefault()
@@ -45,8 +55,10 @@ export function MapSearch({
     onSelect(f)
   }
 
-  function add(f: Found, kind: 'wish' | 'been' | 'going', hours: number) {
-    onAdd(f, kind, hours)
+  const roadHours = route && typeof route === 'object' ? Math.round((route.minutes / 60) * 10) / 10 : null
+
+  function add(f: Found, kind: 'wish' | 'been' | 'going') {
+    onAdd(f, kind, roadHours ?? (home ? estimateDriveHours(milesBetween(home, f)) : 0))
     setPicked(null)
     setQ('')
   }
@@ -75,13 +87,24 @@ export function MapSearch({
         <div className="found-card" aria-label="Selected place">
           <strong>{picked.label}</strong>
           <span className="muted small block-text">{picked.full}</span>
-          <span className="small block-text">
-            {away != null ? `${miles(away)} from ${home!.label} (straight line, about ${estimateDriveHours(away)} h by road)` : 'Set a starting point to see how far it is.'}
-          </span>
+          {home && away != null ? (
+            <div className="trip-times" aria-label={`From ${home.label}`}>
+              <span className="block-text small">From {home.label}</span>
+              <span className="block-text">
+                <strong>Drive</strong>{' '}
+                {route === 'loading' ? 'working it out…' : route && typeof route === 'object' ? `${duration(route.minutes)} (${miles(route.miles)} by road)` : route === 'failed' ? 'not available right now' : 'no road route'}
+              </span>
+              <span className="block-text"><strong>Flight</strong> about {duration(flightMinutes(away))} gate to gate ({miles(away)} straight line)</span>
+              <span className="muted small block-text">Drive time uses OpenStreetMap roads without live traffic. Flight time is a typical estimate, not a schedule.</span>
+              <a className="small" href={googleDirections(home, picked)} target="_blank" rel="noreferrer">Compare in Google Maps</a>
+            </div>
+          ) : (
+            <span className="small block-text">Set a starting point to see the drive and flight time.</span>
+          )}
           <div className="actions">
-            <button type="button" className="btn btn-small" onClick={() => add(picked, 'wish', away != null ? estimateDriveHours(away) : 0)}>Add to wishlist</button>
-            <button type="button" className="btn btn-small" onClick={() => add(picked, 'going', away != null ? estimateDriveHours(away) : 0)}>Going here</button>
-            <button type="button" className="btn btn-small" onClick={() => add(picked, 'been', away != null ? estimateDriveHours(away) : 0)}>We have been here</button>
+            <button type="button" className="btn btn-small" onClick={() => add(picked, 'wish')}>Add to wishlist</button>
+            <button type="button" className="btn btn-small" onClick={() => add(picked, 'going')}>Going here</button>
+            <button type="button" className="btn btn-small" onClick={() => add(picked, 'been')}>We have been here</button>
             <button type="button" className="btn btn-small" onClick={() => { onSetHome(picked); setPicked(null); onSelect(null) }}>Use as starting point</button>
             <button type="button" className="plain-btn small" onClick={() => { setPicked(null); onSelect(null) }}>Clear</button>
           </div>

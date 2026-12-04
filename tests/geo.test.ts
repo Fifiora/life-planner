@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { airportQuery, arcPath, distanceKm, estimateDriveHours, findPlace, findPlaces, fitView, milesBetween, project, unproject } from '../src/lib/geo'
+import { driveRoute, duration, flightMinutes, googleDirections, airportQuery, arcPath, distanceKm, estimateDriveHours, findPlace, findPlaces, fitView, milesBetween, project, unproject } from '../src/lib/geo'
 
 describe('map maths', () => {
   it('projects and unprojects to the same point', () => {
@@ -60,5 +60,39 @@ describe('distance from home', () => {
     const f = (async () => ({ ok: true, json: async () => [{ lat: '1', lon: '2', display_name: 'A, B' }, { lat: 'x', lon: '2', display_name: 'Bad' }, { lat: '3', lon: '4', display_name: 'C, D, E' }] })) as unknown as typeof fetch
     const r = await findPlaces('q', 5, f)
     expect(r.map((x) => x.label)).toEqual(['A, B', 'C, D'])
+  })
+})
+
+describe('drive and flight times', () => {
+  it('reads the OSRM route into minutes and miles, and returns null when there is none', async () => {
+    const ok = (async () => ({ ok: true, json: async () => ({ code: 'Ok', routes: [{ duration: 9900, distance: 260000 }] }) })) as unknown as typeof fetch
+    const r = await driveRoute({ lat: 29.76, lng: -95.37 }, { lat: 30.27, lng: -97.74 }, ok)
+    expect(r?.minutes).toBe(165)
+    expect(r?.miles).toBeCloseTo(161.6, 1)
+    const none = (async () => ({ ok: true, json: async () => ({ code: 'NoRoute', routes: [] }) })) as unknown as typeof fetch
+    expect(await driveRoute({ lat: 29, lng: -95 }, { lat: 51, lng: 0 }, none)).toBeNull()
+    await expect(driveRoute({ lat: 1, lng: 1 }, { lat: 2, lng: 2 }, (async () => ({ ok: false })) as unknown as typeof fetch)).rejects.toThrow(/not available/)
+  })
+  it('puts longitude before latitude in the OSRM address', async () => {
+    const f = vi.fn(async () => ({ ok: true, json: async () => ({ routes: [] }) })) as unknown as typeof fetch
+    await driveRoute({ lat: 29.76, lng: -95.37 }, { lat: 30.27, lng: -97.74 }, f)
+    expect(String((f as any).mock.calls[0][0])).toContain('/driving/-95.37,29.76;-97.74,30.27?')
+  })
+  it('estimates flights close to real schedules', () => {
+    expect(flightMinutes(150)).toBeGreaterThanOrEqual(50)   // Houston to Austin is about an hour gate to gate
+    expect(flightMinutes(150)).toBeLessThanOrEqual(65)
+    expect(flightMinutes(1420)).toBeGreaterThanOrEqual(190) // Houston to New York is about 3.5 h
+    expect(flightMinutes(1420)).toBeLessThanOrEqual(225)
+    expect(flightMinutes(4860)).toBeGreaterThanOrEqual(570) // Houston to London is about 9.5 to 10.5 h
+    expect(flightMinutes(4860)).toBeLessThanOrEqual(660)
+  })
+  it('writes durations the way people say them', () => {
+    expect(duration(45)).toBe('45 min')
+    expect(duration(60)).toBe('1 h')
+    expect(duration(165)).toBe('2 h 45 min')
+    expect(duration(125)).toBe('2 h 05 min')
+  })
+  it('builds a Google Maps directions link', () => {
+    expect(googleDirections({ lat: 1, lng: 2 }, { lat: 3, lng: 4 })).toBe('https://www.google.com/maps/dir/?api=1&origin=1,2&destination=3,4&travelmode=driving')
   })
 })
