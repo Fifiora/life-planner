@@ -53,11 +53,29 @@ export function distanceKm(a: LatLng, b: LatLng): number {
 
 export interface Found extends LatLng { label: string; full: string }
 
+/** Nominatim asks for at most one request a second, so every lookup waits its turn in one shared queue. */
+export const geoConfig = { gapMs: 1100 }
+let lastCall = 0
+let chain: Promise<unknown> = Promise.resolve()
+export function resetThrottle() { lastCall = 0; chain = Promise.resolve() }
+export function throttled<T>(fn: () => Promise<T>, sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)), now: () => number = Date.now): Promise<T> {
+  const run = chain.then(async () => {
+    const wait = lastCall + geoConfig.gapMs - now()
+    if (wait > 0) await sleep(wait)
+    lastCall = now()
+    return fn()
+  })
+  chain = run.catch(() => undefined)
+  return run
+}
+
 /** Look places up on OpenStreetMap's Nominatim. Only called when the person presses Search / Find on map. */
-export async function findPlaces(query: string, limit = 5, fetcher: typeof fetch = fetch): Promise<Found[]> {
+export async function findPlaces(query: string, limit = 5, fetcher: typeof fetch = fetch, near?: LatLng | null): Promise<Found[]> {
   const q = query.trim()
   if (!q) return []
-  const res = await fetcher(`https://nominatim.openstreetmap.org/search?format=json&limit=${limit}&q=${encodeURIComponent(q)}`, { headers: { Accept: 'application/json' } })
+  // A box about 8 degrees round the starting point nudges nearby matches first, without hiding places abroad.
+  const bias = near ? `&viewbox=${near.lng - 8},${near.lat + 8},${near.lng + 8},${near.lat - 8}&bounded=0` : ''
+  const res = await throttled(() => fetcher(`https://nominatim.openstreetmap.org/search?format=json&limit=${limit}&q=${encodeURIComponent(q)}${bias}`, { headers: { Accept: 'application/json' } }))
   if (!res.ok) throw new Error('The map lookup is not available right now')
   const rows = (await res.json()) as { lat: string; lon: string; display_name: string }[]
   const out: Found[] = []
@@ -72,6 +90,56 @@ export async function findPlaces(query: string, limit = 5, fetcher: typeof fetch
 
 export async function findPlace(query: string, fetcher: typeof fetch = fetch): Promise<Found | null> {
   return (await findPlaces(query, 1, fetcher))[0] ?? null
+}
+
+const US_STATES: Record<string, string> = {
+  AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', FL: 'Florida', GA: 'Georgia',
+  HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland',
+  MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire',
+  NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania',
+  RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington',
+  WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming', DC: 'District of Columbia',
+}
+
+/**
+ * The searches to try, in order, at most three: as typed; a state abbreviation spelled out ("Moab, UT" to "Moab, Utah");
+ * a long single word with its last letter dropped ("Outpostx, Utah" to "Outpost, Utah"); then the name without its region.
+ * It never falls back to the region alone, which would drop a pin in the middle of a state. With fuzzy off, only the
+ * first two (the ones that mean the same thing) are used.
+ */
+export function queryVariants(raw: string, fuzzy = true): string[] {
+  return variantList(raw, fuzzy).map((v) => v.q)
+}
+
+/** The same list, saying which ones mean the same thing as what was typed (exact) and which are guesses. */
+function variantList(raw: string, fuzzy: boolean): { q: string; exact: boolean }[] {
+  const q = raw.trim().replace(/\s+/g, ' ')
+  if (!q) return []
+  const out = [{ q, exact: true }]
+  const [name, ...rest] = q.split(',').map((x) => x.trim())
+  const region = rest.join(', ')
+  let regionFull = region
+  const state = US_STATES[region.toUpperCase()]
+  if (state) { regionFull = state; out.push({ q: `${name}, ${state}`, exact: true }) }
+  if (fuzzy) {
+    if (/^[A-Za-z]{6,}$/.test(name)) out.push({ q: regionFull ? `${name.slice(0, -1)}, ${regionFull}` : name.slice(0, -1), exact: false })
+    if (region) out.push({ q: name, exact: false })
+  }
+  const seen = new Set<string>()
+  return out.filter((v) => !seen.has(v.q) && seen.add(v.q)).slice(0, 3)
+}
+
+export interface SearchResult { hits: Found[]; usedQuery: string; exact: boolean }
+
+/** Try the variants one after another and stop at the first that finds something. A lookup that fails stops everything. */
+export async function searchPlaces(query: string, opts: { near?: LatLng | null; fetcher?: typeof fetch; fuzzy?: boolean; onTry?: (q: string) => void } = {}): Promise<SearchResult> {
+  const variants = variantList(query, opts.fuzzy ?? true)
+  for (let i = 0; i < variants.length; i++) {
+    if (i > 0) opts.onTry?.(variants[i].q)
+    const hits = await findPlaces(variants[i].q, 5, opts.fetcher ?? fetch, opts.near)
+    if (hits.length > 0) return { hits, usedQuery: variants[i].q, exact: variants[i].exact }
+  }
+  return { hits: [], usedQuery: variants[0]?.q ?? '', exact: true }
 }
 
 /** A three-letter airport code is looked up as an airport; anything else as typed. */

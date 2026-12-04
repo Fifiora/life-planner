@@ -637,3 +637,9 @@ p.muted a, .card p > a { color: var(--brand); text-decoration: underline; text-u
 .map-dash { width: 1.25rem; border-top: 2px dashed var(--brand); }
 .check-row { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.75rem; }
 .trip-times { display: grid; gap: 0.125rem; margin-top: 0.5rem; }
+
+/* Travel map: tap to place, and places not on the map yet */
+.travel-map.picking { cursor: crosshair; outline: 2px solid var(--brand); outline-offset: -2px; }
+.pick-banner { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 0.5rem 0.75rem; border-radius: var(--radius-control); background: var(--raised); }
+.unpinned { display: grid; gap: 0.5rem; margin: 0.75rem 0; }
+.unpinned-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }

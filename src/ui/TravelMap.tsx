@@ -5,7 +5,7 @@ export interface MapPin extends LatLng { id: string; label: string; kind: 'been'
 export interface MapArc { id: string; from: LatLng; to: LatLng; label: string }
 
 /** A small pan-and-zoom map made of OpenStreetMap tile images, with pins and flight arcs on top. */
-export function TravelMap({ pins, arcs, height = 340, focus }: { pins: MapPin[]; arcs: MapArc[]; height?: number; focus?: { lat: number; lng: number; n: number } | null }) {
+export function TravelMap({ pins, arcs, height = 340, focus, picking = false, onPick }: { pins: MapPin[]; arcs: MapArc[]; height?: number; focus?: { lat: number; lng: number; n: number } | null; picking?: boolean; onPick?: (at: LatLng) => void }) {
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(640)
   const points = useMemo(() => [...pins, ...arcs.flatMap((a) => [a.from, a.to])], [pins, arcs])
@@ -13,6 +13,7 @@ export function TravelMap({ pins, arcs, height = 340, focus }: { pins: MapPin[];
   const [view, setView] = useState<{ center: LatLng; zoom: number } | null>(null)
   const current = view ?? fit
   const drag = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null)
+  const down = useRef<{ x: number; y: number } | null>(null)
 
   useEffect(() => {
     const el = box.current
@@ -60,12 +61,13 @@ export function TravelMap({ pins, arcs, height = 340, focus }: { pins: MapPin[];
     <div className="travel-map-wrap">
       <div
         ref={box}
-        className="travel-map"
+        className={`travel-map${picking ? ' picking' : ''}`}
         style={{ height }}
         role="img"
         aria-label={`Map with ${pins.length} ${pins.length === 1 ? 'place' : 'places'} and ${arcs.length} ${arcs.length === 1 ? 'flight' : 'flights'}`}
         onPointerDown={(e) => {
           drag.current = { x: e.clientX, y: e.clientY, cx: c.x, cy: c.y }
+          down.current = { x: e.clientX, y: e.clientY }
           e.currentTarget.setPointerCapture?.(e.pointerId)
         }}
         onPointerMove={(e) => {
@@ -73,8 +75,18 @@ export function TravelMap({ pins, arcs, height = 340, focus }: { pins: MapPin[];
           if (!d) return
           setView({ center: unproject(d.cx - (e.clientX - d.x), d.cy - (e.clientY - d.y), zoom), zoom })
         }}
-        onPointerUp={() => { drag.current = null }}
-        onPointerCancel={() => { drag.current = null }}
+        onPointerUp={(e) => {
+          drag.current = null
+          const d = down.current
+          down.current = null
+          // A tap (not a drag, and not on the zoom buttons) while picking drops a pin where the finger landed.
+          if (!picking || !onPick || !d || (e.target as HTMLElement).closest?.('.map-controls')) return
+          if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) return
+          const rect = e.currentTarget.getBoundingClientRect()
+          const at = unproject(left + (e.clientX - rect.left), top + (e.clientY - rect.top), zoom)
+          if (Number.isFinite(at.lat) && Number.isFinite(at.lng)) onPick({ lat: at.lat, lng: ((((at.lng + 180) % 360) + 360) % 360) - 180 })
+        }}
+        onPointerCancel={() => { drag.current = null; down.current = null }}
       >
         {tiles.map((t) => (
           <img key={t.key} className="map-tile" src={t.src} alt="" draggable={false} loading="lazy" style={{ left: t.x, top: t.y, width: TILE, height: TILE }} />

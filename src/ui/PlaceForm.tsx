@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import type { Place } from '../types'
 import { tierFor } from '../lib/travel'
-import { findPlace } from '../lib/geo'
+import { searchPlaces } from '../lib/geo'
 
 export type PlaceValues = Omit<Place, 'id'>
 
@@ -33,8 +33,9 @@ export function PlaceForm({
     setLooking(true)
     setPinNote(null)
     try {
-      const hit = await findPlace(name)
-      if (hit) { setPin({ lat: hit.lat, lng: hit.lng }); setPinNote(`Pinned: ${hit.label}`) } else setPinNote('Nothing found for that name')
+      const r = await searchPlaces(name)
+      const hit = r.hits[0]
+      if (hit) { setPin({ lat: hit.lat, lng: hit.lng }); setPinNote(r.exact ? `Pinned: ${hit.label}` : `Pinned: ${hit.label} (closest match for “${r.usedQuery}”). Remove the pin if that is wrong.`) } else setPinNote('Nothing found for that name')
     } catch (err) {
       setPinNote(err instanceof Error ? err.message : 'The map lookup is not available right now')
     } finally {

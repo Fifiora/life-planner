@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { driveRoute, duration, flightMinutes, googleDirections, airportQuery, arcPath, distanceKm, estimateDriveHours, findPlace, findPlaces, fitView, milesBetween, project, unproject } from '../src/lib/geo'
+import { driveRoute, duration, geoConfig, queryVariants, resetThrottle, searchPlaces, throttled, flightMinutes, googleDirections, airportQuery, arcPath, distanceKm, estimateDriveHours, findPlace, findPlaces, fitView, milesBetween, project, unproject } from '../src/lib/geo'
 
 describe('map maths', () => {
   it('projects and unprojects to the same point', () => {
@@ -94,5 +94,70 @@ describe('drive and flight times', () => {
   })
   it('builds a Google Maps directions link', () => {
     expect(googleDirections({ lat: 1, lng: 2 }, { lat: 3, lng: 4 })).toBe('https://www.google.com/maps/dir/?api=1&origin=1,2&destination=3,4&travelmode=driving')
+  })
+})
+
+const row = (name: string) => ({ lat: '38.57', lon: '-109.55', display_name: name })
+/** A fetcher that answers each Nominatim query from a table, and remembers the URLs it was given. */
+const byQuery = (table: Record<string, unknown[]>) => vi.fn(async (url: string) => ({ ok: true, json: async () => table[new URL(String(url)).searchParams.get('q') ?? ''] ?? [] })) as unknown as typeof fetch & ReturnType<typeof vi.fn>
+
+describe('forgiving place search', () => {
+  it('lists the wordings to try, in order, never the region alone', () => {
+    expect(queryVariants('outpostx')).toEqual(['outpostx', 'outpost'])
+    expect(queryVariants('Outpostx, Utah')).toEqual(['Outpostx, Utah', 'Outpost, Utah', 'Outpostx'])
+    expect(queryVariants('Moab, UT')).toContain('Moab, Utah')
+    expect(queryVariants('  Austin  ')).toEqual(['Austin', 'Austi'])
+    expect(queryVariants('Moab, UT', false)).toEqual(['Moab, UT', 'Moab, Utah'])
+    expect(queryVariants('Outpostx, Utah', false)).toEqual(['Outpostx, Utah'])
+    expect(queryVariants('   ')).toEqual([])
+    expect(queryVariants('Outpostx, Utah')).not.toContain('Utah')
+  })
+
+  it('falls back to the next wording and says it was not an exact match', async () => {
+    const f = byQuery({ outpost: [row('Outpost, Grand County, Utah')] })
+    const r = await searchPlaces('outpostx', { fetcher: f })
+    expect(r).toMatchObject({ usedQuery: 'outpost', exact: false })
+    expect(r.hits).toHaveLength(1)
+    expect(f).toHaveBeenCalledTimes(2)
+    expect(String((f as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0])).toContain('q=outpostx')
+    expect(String((f as unknown as ReturnType<typeof vi.fn>).mock.calls[1][0])).toContain('q=outpost')
+  })
+
+  it('treats a spelled-out state as the same search, so it is still exact', async () => {
+    const r = await searchPlaces('Moab, UT', { fetcher: byQuery({ 'Moab, Utah': [row('Moab, Utah')] }) })
+    expect(r).toMatchObject({ usedQuery: 'Moab, Utah', exact: true })
+  })
+
+  it('gives up with no hits after every wording, and stops at once when the lookup is down', async () => {
+    const none = byQuery({})
+    expect((await searchPlaces('Outpostx, Utah', { fetcher: none })).hits).toEqual([])
+    expect(none).toHaveBeenCalledTimes(3)
+    const down = vi.fn(async () => ({ ok: false })) as unknown as typeof fetch
+    await expect(searchPlaces('outpostx', { fetcher: down })).rejects.toThrow(/not available/)
+    expect(down).toHaveBeenCalledTimes(1)
+  })
+
+  it('favours places near the starting point without limiting the country', async () => {
+    const f = byQuery({ Moab: [row('Moab')] })
+    await searchPlaces('Moab', { fetcher: f, near: { lat: 29.76, lng: -95.37 } })
+    const url = String((f as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0])
+    expect(url).toContain('viewbox=')
+    expect(url).toContain('bounded=0')
+    expect(url).not.toContain('countrycodes')
+  })
+
+  it('makes lookups wait about a second between requests', async () => {
+    geoConfig.gapMs = 1100
+    try {
+      resetThrottle()
+      const sleeps: number[] = []
+      const sleep = async (ms: number) => { sleeps.push(ms) }
+      await throttled(async () => 1, sleep, () => 5000)
+      await throttled(async () => 2, sleep, () => 5000)
+      expect(sleeps).toEqual([1100])
+    } finally {
+      geoConfig.gapMs = 0
+      resetThrottle()
+    }
   })
 })

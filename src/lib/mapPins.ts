@@ -12,3 +12,15 @@ export function placePins(places: Place[], trips: TripPlan[]): PlacePin[] {
 }
 
 export const KIND_LABEL: Record<PinKind, string> = { been: 'Been', going: 'Going', wish: 'Wishlist' }
+
+export interface Unpinned { place: Place; kind: PinKind }
+
+/** Places that have no spot on the map yet, with the kind of pin they will become. Places with a planned trip come first. */
+export function unpinnedPlaces(places: Place[], trips: TripPlan[]): Unpinned[] {
+  const going = new Set(trips.filter((t) => t.status === 'planned').map((t) => t.place_id))
+  const rank: Record<PinKind, number> = { going: 0, been: 1, wish: 2 }
+  return places
+    .filter((p) => p.lat == null || p.lng == null)
+    .map((p) => ({ place: p, kind: (p.visited ? 'been' : going.has(p.id) ? 'going' : 'wish') as PinKind }))
+    .sort((a, b) => rank[a.kind] - rank[b.kind] || a.place.rank - b.place.rank)
+}

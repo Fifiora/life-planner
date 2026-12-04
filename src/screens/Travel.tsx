@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTable } from '../data/useTable'
 import { monthKeyCT, todayCT } from '../lib/dates'
 import { money, monthLabel } from '../lib/format'
@@ -14,8 +14,10 @@ import { Icon } from '../ui/Icon'
 import { FlightForm } from '../ui/FlightForm'
 import { TravelMap, type MapArc, type MapPin } from '../ui/TravelMap'
 import { MapSearch, type Home } from '../ui/MapSearch'
-import { distanceKm, duration, flightMinutes, miles, milesBetween, type Found } from '../lib/geo'
-import { KIND_LABEL, placePins, type PinKind } from '../lib/mapPins'
+import { distanceKm, duration, flightMinutes, miles, milesBetween, searchPlaces, type Found, type LatLng } from '../lib/geo'
+import { KIND_LABEL, placePins, unpinnedPlaces, type PinKind } from '../lib/mapPins'
+import { isMiss, recordMiss } from '../lib/geoMisses'
+import { PinPlaceSheet } from '../ui/PinPlaceSheet'
 import { newId } from '../lib/ids'
 import { useSettings } from '../data/useSettings'
 
@@ -25,7 +27,17 @@ export default function Travel() {
   const flights = useTable<Flight>('flights')
   const settings = useSettings()
   const [found, setFound] = useState<Found | null>(null)
-  const [focusN, setFocusN] = useState(0)
+  const [focus, setFocus] = useState<{ lat: number; lng: number; n: number } | null>(null)
+  const [picking, setPicking] = useState<{ label: string; place: Place | null } | null>(null)
+  const [dropped, setDropped] = useState<{ found: Found; n: number } | null>(null)
+  const [pinning, setPinning] = useState<Place | null>(null)
+  const [locateNote, setLocateNote] = useState<string | null>(null)
+  const [locating, setLocating] = useState(false)
+  const bump = useRef(0)
+  const mapRef = useRef<HTMLDivElement>(null)
+  const busy = useRef(false)
+  const alive = useRef(true)
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   const [show, setShow] = useState<Record<PinKind, boolean>>({ been: true, going: true, wish: true })
   const [addingFlight, setAddingFlight] = useState(false)
   const [editingFlight, setEditingFlight] = useState<Flight | null>(null)
@@ -46,7 +58,11 @@ export default function Travel() {
   const hLat = Number(settings.get('home_lat'))
   const hLng = Number(settings.get('home_lng'))
   const home: Home | null = settings.get('home_lat') && settings.get('home_lng') && Number.isFinite(hLat) && Number.isFinite(hLng) ? { lat: hLat, lng: hLng, label: settings.get('home_name') || 'Home' } : null
+  const placesNow = useRef(places.rows)
+  placesNow.current = places.rows
   const allPins = placePins(places.rows, trips.rows)
+  const unpinned = unpinnedPlaces(places.rows, trips.rows)
+  const toLocate = unpinned.filter((u) => !isMiss(u.place.id, u.place.name))
   const count = (k: PinKind) => allPins.filter((p) => p.kind === k).length
   const pins: MapPin[] = [
     ...allPins.filter((p) => show[p.kind]),
@@ -87,6 +103,64 @@ export default function Travel() {
     await settings.set('home_lng', String(f.lng))
   }
 
+  const flyTo = (at: LatLng) => setFocus({ lat: at.lat, lng: at.lng, n: ++bump.current })
+  const scrollToMap = () => mapRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+
+  /** Tap-the-map mode: for a place that is already saved, or for a search that found nothing. */
+  function startPick(label: string, place: Place | null) {
+    setPinning(null)
+    setPicking({ label, place })
+    scrollToMap()
+  }
+
+  async function onMapPick(at: LatLng) {
+    const pk = picking
+    if (!pk) return
+    setPicking(null)
+    if (pk.place) {
+      await places.update(pk.place.id, { lat: at.lat, lng: at.lng })
+      flyTo(at)
+    } else {
+      setDropped({ found: { lat: at.lat, lng: at.lng, label: pk.label, full: `Placed by hand near ${at.lat.toFixed(3)}, ${at.lng.toFixed(3)}` }, n: ++bump.current })
+    }
+  }
+
+  async function pinFromSearch(place: Place, f: Found) {
+    setPinning(null)
+    await places.update(place.id, { lat: f.lat, lng: f.lng })
+    flyTo(f)
+    scrollToMap()
+  }
+
+  /** Look up several unpinned places, one at a time and only when asked. Only clear single matches are saved. */
+  async function locateAll() {
+    if (busy.current) return
+    busy.current = true
+    setLocating(true)
+    const batch = toLocate.slice(0, 10).map((u) => u.place)
+    let pinned = 0, several = 0, missed = 0
+    try {
+      for (let i = 0; i < batch.length; i++) {
+        if (!alive.current) return
+        setLocateNote(`Locating ${i + 1} of ${batch.length}…`)
+        const p = batch[i]
+        const r = await searchPlaces(p.name, { near: home, fuzzy: false })
+        if (!alive.current) return
+        const live = placesNow.current.find((x) => x.id === p.id)
+        if (!live || (live.lat != null && live.lng != null)) continue // pinned meanwhile, for example from the other phone
+        if (r.hits.length === 0) { recordMiss(p.id, p.name); missed++ }
+        else if (r.hits.length === 1) { await places.update(p.id, { lat: r.hits[0].lat, lng: r.hits[0].lng }); pinned++ }
+        else several++
+      }
+      setLocateNote([pinned ? `Pinned ${pinned}.` : null, several ? `${several} had several matches: use Find on map to choose.` : null, missed ? `${missed} could not be found: use Find on map to try another name or tap the map.` : null].filter(Boolean).join(' '))
+    } catch (err) {
+      setLocateNote(err instanceof Error ? err.message : 'The map lookup is not available right now')
+    } finally {
+      busy.current = false
+      if (alive.current) setLocating(false)
+    }
+  }
+
   async function addFromFound(f: Found, kind: 'wish' | 'been' | 'going', driveHours: number) {
     const place: Place = { id: newId(), name: f.label.split(',')[0], drive_hours: driveHours, rank: 99, visited: kind === 'been', visited_on: kind === 'been' ? todayCT() : null, notes: null, est_cost: null, lat: f.lat, lng: f.lng }
     await places.insert(place)
@@ -109,6 +183,7 @@ export default function Travel() {
         </button>
         <span className="muted small block-text">{p.drive_hours} h drive{p.est_cost ? ` · ~${money(p.est_cost)}` : ''}{home && p.lat != null && p.lng != null ? ` · ${miles(milesBetween(home, { lat: p.lat, lng: p.lng }))} from ${home.label.split(',')[0]}, flight about ${duration(flightMinutes(milesBetween(home, { lat: p.lat, lng: p.lng })))}` : ''}{p.visited ? ` · visited${p.visited_on ? ` ${monthLabel(p.visited_on.slice(0, 7))}` : ''}` : ''}</span>
         {p.notes && <span className="muted small block-text">{p.notes}</span>}
+        {(p.lat == null || p.lng == null) && <span className="muted small block-text">Not on the map yet · <button type="button" className="plain-btn small" onClick={() => setPinning(p)}>Find on map</button></span>}
       </span>
       <button type="button" className="btn btn-small" onClick={() => { setPlanning(p); setMonth(monthKeyCT()) }}>Plan</button>
     </li>
@@ -153,9 +228,11 @@ export default function Travel() {
         </p>
         <MapSearch
           home={home}
-          onSelect={(f) => { setFound(f); if (f) setFocusN((n) => n + 1) }}
+          onSelect={(f) => { setFound(f); if (f) flyTo(f) }}
           onSetHome={setHome}
           onAdd={addFromFound}
+          onDropPin={(label) => startPick(label, null)}
+          dropped={dropped}
         />
         <div className="legend" role="group" aria-label="Show on the map">
           {(['been', 'going', 'wish'] as const).map((k) => (
@@ -166,7 +243,28 @@ export default function Travel() {
           <span className="legend-chip static"><span className="map-pin home"><i /></span>Starting point</span>
           <span className="legend-chip static"><span className="map-dash" />Flight</span>
         </div>
-        <TravelMap pins={pins} arcs={arcs} focus={found ? { lat: found.lat, lng: found.lng, n: focusN } : null} />
+        {unpinned.length > 0 && (
+          <div className="unpinned" role="group" aria-label="Places not on the map yet">
+            <p className="small">{unpinned.length === 1 ? "1 place isn't on the map yet." : `${unpinned.length} places aren't on the map yet.`}{locateNote ? ` ${locateNote}` : ''}</p>
+            <div className="unpinned-chips">
+              {unpinned.map(({ place, kind }) => (
+                <button key={place.id} type="button" className="legend-chip" onClick={() => setPinning(place)}>
+                  <span className={`map-pin ${kind}`}><i /></span>{place.name} · {KIND_LABEL[kind]}{isMiss(place.id, place.name) ? ' · not found' : ''} · Find on map
+                </button>
+              ))}
+            </div>
+            {toLocate.length > 1 && <div><button type="button" className="btn btn-small" disabled={locating} onClick={locateAll}>{locating ? 'Locating…' : `Locate them (${toLocate.length})`}</button></div>}
+          </div>
+        )}
+        {picking && (
+          <div className="pick-banner" role="status">
+            <span>Tap where {picking.label} is on the map.</span>
+            <button type="button" className="btn btn-small" onClick={() => setPicking(null)}>Cancel</button>
+          </div>
+        )}
+        <div ref={mapRef}>
+          <TravelMap pins={pins} arcs={arcs} focus={focus} picking={picking !== null} onPick={onMapPick} />
+        </div>
         <p className="muted small">Drag to move, use + and − to zoom. Places show once they are pinned; flights show once both ends are pinned.</p>
       </section>
 
@@ -192,7 +290,7 @@ export default function Travel() {
 
       <section className="card">
         <div className="card-head"><div className="card-title"><span className="accent-bar" style={{ background: 'var(--travel)' }} /><h2>Trip plan</h2></div></div>
-        <TripTimeline trips={trips.rows} places={places.rows} onToggleDone={toggleTrip} onRemove={(t) => trips.remove(t.id)} />
+        <TripTimeline trips={trips.rows} places={places.rows} onToggleDone={toggleTrip} onRemove={(t) => trips.remove(t.id)} onShow={(p) => { if (p.lat != null && p.lng != null) flyTo({ lat: p.lat, lng: p.lng }); scrollToMap() }} onLocate={setPinning} />
       </section>
 
       <section className="card">
@@ -239,6 +337,9 @@ export default function Travel() {
             onDelete={async () => { await places.remove(editing.id); setEditing(null) }}
           />
         )}
+      </Sheet>
+      <Sheet open={pinning !== null} onClose={() => setPinning(null)} title={`Find ${pinning?.name ?? 'place'} on the map`}>
+        {pinning && <PinPlaceSheet key={pinning.id} place={pinning} home={home} onPin={(f) => pinFromSearch(pinning, f)} onDrop={() => startPick(pinning.name, pinning)} />}
       </Sheet>
       <Sheet open={planning !== null} onClose={() => setPlanning(null)} title={`Plan ${planning?.name ?? 'trip'}`}>
         <label className="label" htmlFor="trip-month">Month</label>

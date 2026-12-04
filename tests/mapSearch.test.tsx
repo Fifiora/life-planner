@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { createEvent, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import Travel from '../src/screens/Travel'
 import { renderScreen, saved, seedPlanner } from './seed'
@@ -110,7 +110,7 @@ describe('map search and starting point', () => {
     vi.stubGlobal('fetch', answer([]))
     await userEvent.clear(screen.getByLabelText('Search for a place'))
     await search('zzzz')
-    expect(await screen.findByText('Nothing found for that search')).toBeInTheDocument()
+    expect(await screen.findByText(/Nothing found for “zzzz”/)).toBeInTheDocument()
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false })))
     await userEvent.click(screen.getByRole('button', { name: 'Search' }))
     expect(await screen.findByText(/not available right now/)).toBeInTheDocument()
@@ -128,5 +128,135 @@ describe('map search and starting point', () => {
     await userEvent.click(screen.getByRole('button', { name: /Been · 1/ }))
     expect(container.querySelectorAll('.travel-map .map-pin.been')).toHaveLength(0)
     expect(container.querySelectorAll('.travel-map .map-pin.wish')).toHaveLength(1)
+  })
+
+  const outpost = { lat: '38.57', lon: '-109.55', display_name: 'Outpost, Grand County, Utah, United States' }
+  /** Nominatim answers each query from a table; OSRM gets the usual road route. */
+  const byQuery = (table: Record<string, unknown[]>) => vi.fn(async (url: string) => {
+    const u = String(url)
+    if (u.includes('router.project-osrm.org')) return { ok: true, json: async () => ROUTE }
+    return { ok: true, json: async () => table[new URL(u).searchParams.get('q') ?? ''] ?? [] }
+  })
+  const pointer = (el: Element, type: 'pointerDown' | 'pointerUp', x: number, y: number) => {
+    const ev = createEvent[type](el, { pointerId: 1 })
+    Object.defineProperty(ev, 'clientX', { value: x })
+    Object.defineProperty(ev, 'clientY', { value: y })
+    fireEvent(el, ev)
+  }
+
+  it('offers the closest match when the exact name is not found, and waits for a choice', async () => {
+    vi.stubGlobal('fetch', byQuery({ outpost: [outpost] }))
+    renderScreen(<Travel />)
+    await screen.findByTestId('home-line')
+    await search('outpostx')
+    expect(await screen.findByText(/No exact match for “outpostx”/)).toBeInTheDocument()
+    const list = screen.getByRole('list', { name: 'Search results' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1)
+    expect(screen.queryByLabelText('Selected place')).toBeNull()
+    await userEvent.click(within(list).getByRole('button', { name: /Outpost, Grand County/ }))
+    expect(await screen.findByLabelText('Selected place')).toHaveTextContent('Outpost')
+  })
+
+  it('lets you tap the map when nothing is found, and keeps the spot as a place', async () => {
+    vi.stubGlobal('fetch', answer([]))
+    const { container } = renderScreen(<Travel />)
+    await screen.findByTestId('home-line')
+    await search('zzzz')
+    expect(await screen.findByText(/Nothing found for “zzzz”/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Drop a pin on the map' }))
+    expect(screen.getByText(/Tap where zzzz is on the map/)).toBeInTheDocument()
+    const map = container.querySelector('.travel-map') as Element
+    pointer(map, 'pointerDown', 120, 90)
+    pointer(map, 'pointerUp', 120, 90)
+    const card = await screen.findByLabelText('Selected place')
+    expect(card).toHaveTextContent('zzzz')
+    expect(screen.queryByText(/Tap where zzzz is/)).toBeNull()
+    await userEvent.click(within(card).getByRole('button', { name: 'Add to wishlist' }))
+    await waitFor(() => expect(saved('places')).toHaveLength(1))
+    expect(saved('places')[0]).toMatchObject({ name: 'zzzz' })
+    expect(Number.isFinite(saved('places')[0].lat)).toBe(true)
+  })
+
+  it('does not drop a pin when the map is dragged while picking, and Cancel leaves picking', async () => {
+    vi.stubGlobal('fetch', answer([]))
+    const { container } = renderScreen(<Travel />)
+    await screen.findByTestId('home-line')
+    await search('zzzz')
+    await userEvent.click(await screen.findByRole('button', { name: 'Drop a pin on the map' }))
+    const map = container.querySelector('.travel-map') as Element
+    pointer(map, 'pointerDown', 100, 100)
+    pointer(map, 'pointerUp', 140, 100)
+    expect(screen.queryByLabelText('Selected place')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByText(/Tap where zzzz is/)).toBeNull()
+  })
+
+  it('says so when offline and does not call the lookup', async () => {
+    const f = answer([austin])
+    vi.stubGlobal('fetch', f)
+    vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false)
+    renderScreen(<Travel />)
+    await screen.findByTestId('home-line')
+    await search('Austin')
+    expect(await screen.findByText(/You are offline/)).toBeInTheDocument()
+    expect(f).not.toHaveBeenCalled()
+  })
+})
+
+describe('places that are not on the map yet', () => {
+  const outpost = { lat: '38.57', lon: '-109.55', display_name: 'Outpost, Grand County, Utah, United States' }
+  const byQuery = (table: Record<string, unknown[]>) => vi.fn(async (url: string) => ({ ok: true, json: async () => table[new URL(String(url)).searchParams.get('q') ?? ''] ?? [] }))
+  const tripSection = () => within(screen.getByRole('heading', { name: 'Trip plan' }).closest('section') as HTMLElement)
+
+  it('finds a typed-in trip on the map from its Trip plan row and turns it into a going pin', async () => {
+    localStorage.setItem('lp.data.places', JSON.stringify([{ id: 'o', name: 'Outpostx, Utah', drive_hours: 6, rank: 1, visited: false }]))
+    localStorage.setItem('lp.data.trip_plans', JSON.stringify([{ id: 't1', place_id: 'o', planned_month: '2027-01', status: 'planned' }]))
+    vi.stubGlobal('fetch', byQuery({ 'Outpost, Utah': [outpost] }))
+    const { container } = renderScreen(<Travel />)
+    await screen.findByTestId('home-line')
+    expect(screen.getByText(/1 place isn't on the map yet/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Going · 0/ })).toBeInTheDocument()
+    await userEvent.click(tripSection().getByRole('button', { name: 'Find on map' }))
+    const dialog = await screen.findByRole('dialog', { name: /Find Outpostx, Utah on the map/ })
+    const list = await within(dialog).findByRole('list', { name: 'Matches' })
+    await userEvent.click(within(list).getByRole('button', { name: /Outpost, Grand County/ }))
+    await waitFor(() => expect(saved('places')[0].lat).toBeCloseTo(38.57, 2))
+    expect(saved('places')[0]).toMatchObject({ id: 'o', drive_hours: 6, name: 'Outpostx, Utah' })
+    expect(await screen.findByRole('button', { name: /Going · 1/ })).toBeInTheDocument()
+    expect(container.querySelector('.travel-map .map-pin.going')).not.toBeNull()
+    expect(screen.queryByText(/isn't on the map yet/)).toBeNull()
+  })
+
+  it('Show on map flies to a pinned trip', async () => {
+    localStorage.setItem('lp.data.places', JSON.stringify([{ id: 'o', name: 'Outpost', drive_hours: 6, rank: 1, visited: false, lat: 38.57, lng: -109.55 }]))
+    localStorage.setItem('lp.data.trip_plans', JSON.stringify([{ id: 't1', place_id: 'o', planned_month: '2027-01', status: 'planned' }]))
+    vi.stubGlobal('fetch', byQuery({}))
+    const { container } = renderScreen(<Travel />)
+    await screen.findByTestId('home-line')
+    await userEvent.click(tripSection().getByRole('button', { name: 'Show on map' }))
+    await waitFor(() => expect(container.querySelector('.map-tile')?.getAttribute('src')).toMatch(/tile\.openstreetmap\.org\/9\//))
+  })
+
+  it('locates several at once, saving clear matches only and remembering the ones it could not find', async () => {
+    localStorage.setItem('lp.data.places', JSON.stringify([
+      { id: 'a', name: 'Alpha Town', drive_hours: 2, rank: 1, visited: false },
+      { id: 'b', name: 'Zzzz', drive_hours: 2, rank: 2, visited: false },
+    ]))
+    const f = byQuery({ 'Alpha Town': [outpost] })
+    vi.stubGlobal('fetch', f)
+    const { unmount } = renderScreen(<Travel />)
+    await screen.findByTestId('home-line')
+    await userEvent.click(screen.getByRole('button', { name: 'Locate them (2)' }))
+    await waitFor(() => expect(saved('places').find((p) => p.id === 'a')?.lat).toBeCloseTo(38.57, 2))
+    expect(saved('places').find((p) => p.id === 'b')?.lat ?? null).toBeNull()
+    expect(await screen.findByText(/could not be found/)).toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem('lp.geo.misses') ?? '{}')).toHaveProperty('b')
+    expect(screen.getByRole('button', { name: /Zzzz · Wishlist · not found/ })).toBeInTheDocument()
+    const calls = f.mock.calls.length
+    unmount()
+    renderScreen(<Travel />)
+    await screen.findByTestId('home-line')
+    expect(screen.queryByRole('button', { name: /Locate them/ })).toBeNull()
+    expect(f.mock.calls.length).toBe(calls)
   })
 })

@@ -8,11 +8,17 @@ export function TripTimeline({
   places,
   onToggleDone,
   onRemove,
+  onShow,
+  onLocate,
 }: {
   trips: TripPlan[]
   places: Place[]
   onToggleDone: (t: TripPlan) => void
   onRemove: (t: TripPlan) => void
+  /** Fly the map to a place that is pinned. */
+  onShow?: (p: Place) => void
+  /** Open the "find it on the map" sheet for a place that is not pinned yet. */
+  onLocate?: (p: Place) => void
 }) {
   if (trips.length === 0) {
     return <EmptyState icon={<Icon name="map" size="xl" />} title="No trips planned" description="Pick a place below and give it a month." />
@@ -35,6 +41,10 @@ export function TripTimeline({
             <span className="grow">
               <strong>{place?.name ?? 'Unknown place'}</strong>
               <span className="muted small block-text">{monthLabel(t.planned_month)}</span>
+              {place && place.lat != null && place.lng != null && onShow && <button type="button" className="plain-btn small" onClick={() => onShow(place)}>Show on map</button>}
+              {place && (place.lat == null || place.lng == null) && onLocate && (
+                <span className="muted small block-text">Not on the map yet · <button type="button" className="plain-btn small" onClick={() => onLocate(place)}>Find on map</button></span>
+              )}
             </span>
             <button type="button" className="icon-btn" aria-label="Remove trip" onClick={() => onRemove(t)}>✕</button>
           </li>

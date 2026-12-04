@@ -1,23 +1,50 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
-import { driveRoute, duration, estimateDriveHours, findPlaces, flightMinutes, googleDirections, miles, milesBetween, type Found, type LatLng, type Route } from '../lib/geo'
+import { driveRoute, duration, estimateDriveHours, flightMinutes, googleDirections, miles, milesBetween, type Found, type LatLng, type Route } from '../lib/geo'
+
+import { usePlaceSearch, type PlaceSearch } from './usePlaceSearch'
 
 export interface Home extends LatLng { label: string }
 
+/** The status line and the list of matches for a search. A guess (no exact match) is always listed so a person confirms it. */
+export function SearchResults({ s, home, onPick, label = 'Search results', alwaysList = false }: { s: PlaceSearch; home: LatLng | null; onPick: (f: Found) => void; label?: string; alwaysList?: boolean }) {
+  const guess = s.status === 'found' && !s.exact
+  return (
+    <>
+      {s.status === 'busy' && <p className="muted small" role="status">Searching…{s.trying ? ` trying “${s.trying}”` : ''}</p>}
+      {(s.status === 'error' || s.status === 'offline' || (s.status === 'idle' && s.message)) && <p className="muted small" role="status">{s.message}</p>}
+      {s.status === 'empty' && <p className="muted small" role="status">Nothing found for “{s.typed}”. Try the town or city, or add the state (for example “Moab, Utah”).</p>}
+      {guess && <p className="small" role="status">No exact match for “{s.typed}”. Closest matches for “{s.used}”:</p>}
+      {s.status === 'found' && (guess || alwaysList || s.hits.length > 1) && (
+        <ul className="list search-results" aria-label={label}>
+          {s.hits.map((r) => (
+            <li key={`${r.lat},${r.lng}`} className="list-row">
+              <button type="button" className="plain-btn grow" onClick={() => onPick(r)}>{r.full}</button>
+              {home && <span className="muted small">{miles(milesBetween(home, r))}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  )
+}
+
 /** Search the world for a place, see how far it is from home, and keep it as been / wishlist / going / home. */
 export function MapSearch({
-  home, onSelect, onSetHome, onAdd,
+  home, onSelect, onSetHome, onAdd, onDropPin, dropped,
 }: {
   home: Home | null
+  /** Start "tap the map" mode for a place that search could not find. */
+  onDropPin: (label: string) => void
+  /** A spot the person tapped on the map; it becomes the selected place. */
+  dropped: { found: Found; n: number } | null
   onSelect: (f: Found | null) => void
   onSetHome: (f: Found) => void
   onAdd: (f: Found, kind: 'wish' | 'been' | 'going', driveHours: number) => void
 }) {
   const uid = useId()
   const [q, setQ] = useState('')
-  const [results, setResults] = useState<Found[]>([])
+  const s = usePlaceSearch(home)
   const [picked, setPicked] = useState<Found | null>(null)
-  const [note, setNote] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
   const [route, setRoute] = useState<Route | null | 'loading' | 'failed'>(null)
 
   // The driving route from the starting point to the chosen place.
@@ -31,29 +58,22 @@ export function MapSearch({
 
   async function search(e: FormEvent) {
     e.preventDefault()
-    if (!q.trim()) return setNote('Type a place to search for')
-    setBusy(true)
-    setNote(null)
     setPicked(null)
     onSelect(null)
-    try {
-      const hits = await findPlaces(q)
-      setResults(hits)
-      if (hits.length === 0) setNote('Nothing found for that search')
-      else if (hits.length === 1) pick(hits[0])
-    } catch (err) {
-      setResults([])
-      setNote(err instanceof Error ? err.message : 'The map lookup is not available right now')
-    } finally {
-      setBusy(false)
-    }
+    const r = await s.run(q)
+    if (r.hits.length === 1 && r.exact) pick(r.hits[0])
   }
 
   function pick(f: Found) {
     setPicked(f)
-    setResults([])
+    s.reset()
     onSelect(f)
   }
+
+  // A spot tapped on the map arrives here as the selected place.
+  useEffect(() => {
+    if (dropped) pick(dropped.found)
+  }, [dropped?.n]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const roadHours = route && typeof route === 'object' ? Math.round((route.minutes / 60) * 10) / 10 : null
 
@@ -70,19 +90,10 @@ export function MapSearch({
       <form onSubmit={search} role="search" className="find-row">
         <label className="sr-only" htmlFor={`${uid}-q`}>Search for a place</label>
         <input id={`${uid}-q`} className="input grow" placeholder="Search a city, address or landmark" value={q} onChange={(e) => setQ(e.target.value)} />
-        <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Searching…' : 'Search'}</button>
+        <button type="submit" className="btn btn-primary" disabled={s.status === 'busy'}>{s.status === 'busy' ? 'Searching…' : 'Search'}</button>
       </form>
-      {note && <p className="muted small" role="status">{note}</p>}
-      {results.length > 1 && (
-        <ul className="list search-results" aria-label="Search results">
-          {results.map((r) => (
-            <li key={`${r.lat},${r.lng}`} className="list-row">
-              <button type="button" className="plain-btn grow" onClick={() => pick(r)}>{r.full}</button>
-              {home && <span className="muted small">{miles(milesBetween(home, r))}</span>}
-            </li>
-          ))}
-        </ul>
-      )}
+      <SearchResults s={s} home={home} onPick={pick} />
+      {s.status === 'empty' && <button type="button" className="btn btn-small" onClick={() => { onDropPin(s.typed); s.reset() }}>Drop a pin on the map</button>}
       {picked && (
         <div className="found-card" aria-label="Selected place">
           <strong>{picked.label}</strong>
