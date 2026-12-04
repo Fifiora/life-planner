@@ -161,6 +161,21 @@ export async function photonSearch(query: string, near?: LatLng | null, fetcher:
   return out
 }
 
+/** A town name for a spot (Photon reverse lookup), or null when it cannot be had. Never throws: a plain label is fine without it. */
+export async function reverseName(at: LatLng, fetcher: typeof fetch = fetch): Promise<string | null> {
+  try {
+    const signal = typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(8_000) : undefined
+    const res = await throttled(() => fetcher(`https://photon.komoot.io/reverse?lon=${at.lng}&lat=${at.lat}&lang=en&limit=1`, { headers: { Accept: 'application/json' }, signal }))
+    if (!res.ok) return null
+    const data = (await res.json()) as { features?: { properties?: Record<string, string | undefined> }[] }
+    const p = data.features?.[0]?.properties
+    if (!p) return null
+    return [p.city || p.name || p.county, p.state].filter(Boolean).join(', ') || null
+  } catch {
+    return null
+  }
+}
+
 const US_STATES: Record<string, string> = {
   AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', FL: 'Florida', GA: 'Georgia',
   HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland',

@@ -18,6 +18,7 @@ import { distanceKm, duration, flightMinutes, miles, milesBetween, searchPlaces,
 import { KIND_LABEL, placePins, unpinnedPlaces, type PinKind } from '../lib/mapPins'
 import { isMiss, recordMiss } from '../lib/geoMisses'
 import { PinPlaceSheet } from '../ui/PinPlaceSheet'
+import { HomePicker } from '../ui/HomePicker'
 import { newId } from '../lib/ids'
 import { useSettings } from '../data/useSettings'
 
@@ -225,9 +226,7 @@ export default function Travel() {
 
       <section className="card wide">
         <div className="card-head"><div className="card-title"><span className="accent-bar" style={{ background: 'var(--travel)' }} /><h2>Map</h2></div></div>
-        <p className="small" data-testid="home-line">
-          {home ? <>Starting point: <strong>{home.label}</strong>. Distances are measured from here.</> : <span className="muted">No starting point yet. Search for your home city and choose “Use as starting point”.</span>}
-        </p>
+        <HomePicker home={home} googleKey={googleKey} onSet={async (f) => { await setHome(f); flyTo(f, 7) }} />
         <MapSearch
           home={home}
           googleKey={googleKey}
