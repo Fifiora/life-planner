@@ -45,7 +45,7 @@ describe('map search and starting point', () => {
     const card = await screen.findByLabelText('Selected place')
     expect(within(card).getByText(/From Houston, Harris County/)).toBeInTheDocument()
     expect(await within(card).findByText(/2 h 45 min \(162 mi by road\)/)).toBeInTheDocument()
-    expect(within(card).getByText(/about 1 h \d\d min gate to gate \(146 mi straight line\)/)).toBeInTheDocument()
+    expect(within(card).getByText(/about 55 min gate to gate \(146 mi straight line\)/)).toBeInTheDocument()
     expect(within(card).getByRole('link', { name: 'Compare in Google Maps' })).toHaveAttribute('href', expect.stringContaining('origin=29.7604,-95.3698&destination=30.2672,-97.7431'))
     expect(container.querySelector('.map-pin.found')).not.toBeNull()
     expect(container.querySelector('.map-pin.home')).not.toBeNull()
