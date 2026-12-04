@@ -117,11 +117,4 @@ export function duration(minutes: number): string {
 export const googleDirections = (from: LatLng, to: LatLng, mode: 'driving' | 'transit' = 'driving') =>
   `https://www.google.com/maps/dir/?api=1&origin=${from.lat},${from.lng}&destination=${to.lat},${to.lng}&travelmode=${mode}`
 
-export const milesBetween = (a: LatLng, b: LatLng) => distanceKm(a, b) * 0.621371
-
-/** A rough drive time from a straight-line distance: roads run about 20% longer than the crow flies, at about 60 mph. */
-export function estimateDriveHours(miles: number): number {
-  return Math.round(((miles * 1.2) / 60) * 10) / 10
-}
-
 export const miles = (n: number) => `${Math.round(n).toLocaleString()} mi`
