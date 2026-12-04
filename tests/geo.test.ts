@@ -104,13 +104,16 @@ const byQuery = (table: Record<string, unknown[]>) => vi.fn(async (url: string) 
 describe('forgiving place search', () => {
   it('lists the wordings to try, in order, never the region alone', () => {
     expect(queryVariants('outpostx')).toEqual(['outpostx', 'outpost'])
-    expect(queryVariants('Outpostx, Utah')).toEqual(['Outpostx, Utah', 'Outpost, Utah', 'Outpostx'])
+    expect(queryVariants('Outpostx, Utah')).toEqual(['Outpostx, Utah', 'Outpost, Utah'])
+    expect(queryVariants('Outpost x, beryl')).toEqual(['Outpost x, beryl', 'beryl'])
+    expect(queryVariants('Outpost x')).toEqual(['Outpost x'])
     expect(queryVariants('Moab, UT')).toContain('Moab, Utah')
     expect(queryVariants('  Austin  ')).toEqual(['Austin', 'Austi'])
     expect(queryVariants('Moab, UT', false)).toEqual(['Moab, UT', 'Moab, Utah'])
     expect(queryVariants('Outpostx, Utah', false)).toEqual(['Outpostx, Utah'])
     expect(queryVariants('   ')).toEqual([])
     expect(queryVariants('Outpostx, Utah')).not.toContain('Utah')
+    expect(queryVariants('Outpost x, beryl')).not.toContain('Outpost x')
   })
 
   it('falls back to the next wording and says it was not an exact match', async () => {
@@ -123,6 +126,13 @@ describe('forgiving place search', () => {
     expect(String((f as unknown as ReturnType<typeof vi.fn>).mock.calls[1][0])).toContain('q=outpost')
   })
 
+  it('offers the town as an area when the place itself is not found, never the bare name', async () => {
+    const f = byQuery({ beryl: [row('Beryl, Iron County, Utah, United States')], 'Outpost x': [row('OUTPOST X, Palawan, Philippines')] })
+    const r = await searchPlaces('Outpost x, beryl', { fetcher: f })
+    expect(r).toMatchObject({ usedQuery: 'beryl', exact: false, area: true })
+    expect(r.hits[0].full).toContain('Utah')
+  })
+
   it('treats a spelled-out state as the same search, so it is still exact', async () => {
     const r = await searchPlaces('Moab, UT', { fetcher: byQuery({ 'Moab, Utah': [row('Moab, Utah')] }) })
     expect(r).toMatchObject({ usedQuery: 'Moab, Utah', exact: true })
@@ -131,7 +141,7 @@ describe('forgiving place search', () => {
   it('gives up with no hits after every wording, and stops at once when the lookup is down', async () => {
     const none = byQuery({})
     expect((await searchPlaces('Outpostx, Utah', { fetcher: none })).hits).toEqual([])
-    expect(none).toHaveBeenCalledTimes(3)
+    expect(none).toHaveBeenCalledTimes(2)
     const down = vi.fn(async () => ({ ok: false })) as unknown as typeof fetch
     await expect(searchPlaces('outpostx', { fetcher: down })).rejects.toThrow(/not available/)
     expect(down).toHaveBeenCalledTimes(1)

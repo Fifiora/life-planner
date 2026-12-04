@@ -110,19 +110,20 @@ const US_STATES: Record<string, string> = {
 
 /**
  * The searches to try, in order, at most three: as typed; a state abbreviation spelled out ("Moab, UT" to "Moab, Utah");
- * a long single word with its last letter dropped ("Outpostx, Utah" to "Outpost, Utah"); then the name without its region.
- * It never falls back to the region alone, which would drop a pin in the middle of a state. With fuzzy off, only the
- * first two (the ones that mean the same thing) are used.
+ * a long single word with its last letter dropped ("Outpostx, Utah" to "Outpost, Utah"); then, when the region is a town
+ * or country rather than a US state, the region alone as an "area" (the map zooms there so the spot can be tapped).
+ * It never searches the bare name again without its region: that matches places on the other side of the world.
+ * With fuzzy off, only the first two (the ones that mean the same thing) are used.
  */
 export function queryVariants(raw: string, fuzzy = true): string[] {
   return variantList(raw, fuzzy).map((v) => v.q)
 }
 
 /** The same list, saying which ones mean the same thing as what was typed (exact) and which are guesses. */
-function variantList(raw: string, fuzzy: boolean): { q: string; exact: boolean }[] {
+function variantList(raw: string, fuzzy: boolean): { q: string; exact: boolean; area?: boolean }[] {
   const q = raw.trim().replace(/\s+/g, ' ')
   if (!q) return []
-  const out = [{ q, exact: true }]
+  const out: { q: string; exact: boolean; area?: boolean }[] = [{ q, exact: true }]
   const [name, ...rest] = q.split(',').map((x) => x.trim())
   const region = rest.join(', ')
   let regionFull = region
@@ -130,13 +131,14 @@ function variantList(raw: string, fuzzy: boolean): { q: string; exact: boolean }
   if (state) { regionFull = state; out.push({ q: `${name}, ${state}`, exact: true }) }
   if (fuzzy) {
     if (/^[A-Za-z]{6,}$/.test(name)) out.push({ q: regionFull ? `${name.slice(0, -1)}, ${regionFull}` : name.slice(0, -1), exact: false })
-    if (region) out.push({ q: name, exact: false })
+    const isState = !!state || Object.values(US_STATES).some((v) => v.toLowerCase() === region.toLowerCase())
+    if (region && !isState) out.push({ q: region, exact: false, area: true })
   }
   const seen = new Set<string>()
   return out.filter((v) => !seen.has(v.q) && seen.add(v.q)).slice(0, 3)
 }
 
-export interface SearchResult { hits: Found[]; usedQuery: string; exact: boolean }
+export interface SearchResult { hits: Found[]; usedQuery: string; exact: boolean; /** The hits are the area named after the comma, not the place itself. */ area: boolean }
 
 /** Try the variants one after another and stop at the first that finds something. A lookup that fails stops everything. */
 export async function searchPlaces(query: string, opts: { near?: LatLng | null; fetcher?: typeof fetch; fuzzy?: boolean; onTry?: (q: string) => void } = {}): Promise<SearchResult> {
@@ -144,9 +146,9 @@ export async function searchPlaces(query: string, opts: { near?: LatLng | null; 
   for (let i = 0; i < variants.length; i++) {
     if (i > 0) opts.onTry?.(variants[i].q)
     const hits = await findPlaces(variants[i].q, 5, opts.fetcher ?? fetch, opts.near)
-    if (hits.length > 0) return { hits, usedQuery: variants[i].q, exact: variants[i].exact }
+    if (hits.length > 0) return { hits, usedQuery: variants[i].q, exact: variants[i].exact, area: !!variants[i].area }
   }
-  return { hits: [], usedQuery: variants[0]?.q ?? '', exact: true }
+  return { hits: [], usedQuery: variants[0]?.q ?? '', exact: true, area: false }
 }
 
 /** A three-letter airport code is looked up as an airport; anything else as typed. */

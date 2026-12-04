@@ -6,19 +6,21 @@ import { usePlaceSearch, type PlaceSearch } from './usePlaceSearch'
 export interface Home extends LatLng { label: string }
 
 /** The status line and the list of matches for a search. A guess (no exact match) is always listed so a person confirms it. */
-export function SearchResults({ s, home, onPick, label = 'Search results', alwaysList = false }: { s: PlaceSearch; home: LatLng | null; onPick: (f: Found) => void; label?: string; alwaysList?: boolean }) {
-  const guess = s.status === 'found' && !s.exact
+export function SearchResults({ s, home, onPick, onArea, label = 'Search results', alwaysList = false }: { s: PlaceSearch; home: LatLng | null; onPick: (f: Found) => void; /** Choosing an area zooms the map there so the exact spot can be tapped. */ onArea?: (f: Found, typed: string) => void; label?: string; alwaysList?: boolean }) {
+  const area = s.status === 'found' && s.area
+  const guess = s.status === 'found' && !s.exact && !s.area
   return (
     <>
       {s.status === 'busy' && <p className="muted small" role="status">Searching…{s.trying ? ` trying “${s.trying}”` : ''}</p>}
       {(s.status === 'error' || s.status === 'offline' || (s.status === 'idle' && s.message)) && <p className="muted small" role="status">{s.message}</p>}
       {s.status === 'empty' && <p className="muted small" role="status">Nothing found for “{s.typed}”. Try the town or city, or add the state (for example “Moab, Utah”).</p>}
+      {area && <p className="small" role="status">Could not find “{s.typed}” itself. Did you mean the area “{s.used}”? Choose it to zoom the map there, then tap the exact spot.</p>}
       {guess && <p className="small" role="status">No exact match for “{s.typed}”. Closest matches for “{s.used}”:</p>}
-      {s.status === 'found' && (guess || alwaysList || s.hits.length > 1) && (
+      {s.status === 'found' && (guess || area || alwaysList || s.hits.length > 1) && (
         <ul className="list search-results" aria-label={label}>
           {s.hits.map((r) => (
             <li key={`${r.lat},${r.lng}`} className="list-row">
-              <button type="button" className="plain-btn grow" onClick={() => onPick(r)}>{r.full}</button>
+              <button type="button" className="plain-btn grow result-btn" onClick={() => (area && onArea ? onArea(r, s.typed) : onPick(r))}>{r.full}{area ? ' · zoom here' : ''}</button>
               {home && <span className="muted small">{miles(milesBetween(home, r))}</span>}
             </li>
           ))}
@@ -30,11 +32,13 @@ export function SearchResults({ s, home, onPick, label = 'Search results', alway
 
 /** Search the world for a place, see how far it is from home, and keep it as been / wishlist / going / home. */
 export function MapSearch({
-  home, onSelect, onSetHome, onAdd, onDropPin, dropped,
+  home, onSelect, onSetHome, onAdd, onDropPin, onArea, dropped,
 }: {
   home: Home | null
   /** Start "tap the map" mode for a place that search could not find. */
   onDropPin: (label: string) => void
+  /** Zoom the map to an area and start "tap the map" mode for the place that was typed. */
+  onArea: (area: Found, label: string) => void
   /** A spot the person tapped on the map; it becomes the selected place. */
   dropped: { found: Found; n: number } | null
   onSelect: (f: Found | null) => void
@@ -92,7 +96,7 @@ export function MapSearch({
         <input id={`${uid}-q`} className="input grow" placeholder="Search a city, address or landmark" value={q} onChange={(e) => setQ(e.target.value)} />
         <button type="submit" className="btn btn-primary" disabled={s.status === 'busy'}>{s.status === 'busy' ? 'Searching…' : 'Search'}</button>
       </form>
-      <SearchResults s={s} home={home} onPick={pick} />
+      <SearchResults s={s} home={home} onPick={pick} onArea={(f, typed) => { s.reset(); onArea(f, typed.split(',')[0].trim()) }} />
       {s.status === 'empty' && <button type="button" className="btn btn-small" onClick={() => { onDropPin(s.typed); s.reset() }}>Drop a pin on the map</button>}
       {picked && (
         <div className="found-card" aria-label="Selected place">

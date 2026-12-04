@@ -5,7 +5,7 @@ export interface MapPin extends LatLng { id: string; label: string; kind: 'been'
 export interface MapArc { id: string; from: LatLng; to: LatLng; label: string }
 
 /** A small pan-and-zoom map made of OpenStreetMap tile images, with pins and flight arcs on top. */
-export function TravelMap({ pins, arcs, height = 340, focus, picking = false, onPick }: { pins: MapPin[]; arcs: MapArc[]; height?: number; focus?: { lat: number; lng: number; n: number } | null; picking?: boolean; onPick?: (at: LatLng) => void }) {
+export function TravelMap({ pins, arcs, height = 340, focus, picking = false, onPick }: { pins: MapPin[]; arcs: MapArc[]; height?: number; focus?: { lat: number; lng: number; n: number; zoom?: number } | null; picking?: boolean; onPick?: (at: LatLng) => void }) {
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(640)
   const points = useMemo(() => [...pins, ...arcs.flatMap((a) => [a.from, a.to])], [pins, arcs])
@@ -26,7 +26,7 @@ export function TravelMap({ pins, arcs, height = 340, focus, picking = false, on
 
   // Searching for a place flies the map to it.
   useEffect(() => {
-    if (focus) setView({ center: { lat: focus.lat, lng: focus.lng }, zoom: 9 })
+    if (focus) setView({ center: { lat: focus.lat, lng: focus.lng }, zoom: focus.zoom ?? 9 })
   }, [focus?.n]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const zoom = current.zoom

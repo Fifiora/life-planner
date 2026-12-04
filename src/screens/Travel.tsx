@@ -27,7 +27,7 @@ export default function Travel() {
   const flights = useTable<Flight>('flights')
   const settings = useSettings()
   const [found, setFound] = useState<Found | null>(null)
-  const [focus, setFocus] = useState<{ lat: number; lng: number; n: number } | null>(null)
+  const [focus, setFocus] = useState<{ lat: number; lng: number; n: number; zoom?: number } | null>(null)
   const [picking, setPicking] = useState<{ label: string; place: Place | null } | null>(null)
   const [dropped, setDropped] = useState<{ found: Found; n: number } | null>(null)
   const [pinning, setPinning] = useState<Place | null>(null)
@@ -103,7 +103,7 @@ export default function Travel() {
     await settings.set('home_lng', String(f.lng))
   }
 
-  const flyTo = (at: LatLng) => setFocus({ lat: at.lat, lng: at.lng, n: ++bump.current })
+  const flyTo = (at: LatLng, zoom?: number) => setFocus({ lat: at.lat, lng: at.lng, n: ++bump.current, zoom })
   const scrollToMap = () => mapRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
 
   /** Tap-the-map mode: for a place that is already saved, or for a search that found nothing. */
@@ -233,6 +233,7 @@ export default function Travel() {
           onSetHome={setHome}
           onAdd={addFromFound}
           onDropPin={(label) => startPick(label, null)}
+          onArea={(area, label) => { flyTo(area, 11); startPick(label, null) }}
           dropped={dropped}
         />
         <div className="legend" role="group" aria-label="Show on the map">
@@ -340,7 +341,7 @@ export default function Travel() {
         )}
       </Sheet>
       <Sheet open={pinning !== null} onClose={() => setPinning(null)} title={`Find ${pinning?.name ?? 'place'} on the map`}>
-        {pinning && <PinPlaceSheet key={pinning.id} place={pinning} home={home} onPin={(f) => pinFromSearch(pinning, f)} onDrop={() => startPick(pinning.name, pinning)} />}
+        {pinning && <PinPlaceSheet key={pinning.id} place={pinning} home={home} onPin={(f) => pinFromSearch(pinning, f)} onDrop={() => startPick(pinning.name, pinning)} onArea={(area) => { flyTo(area, 11); startPick(pinning.name, pinning) }} />}
       </Sheet>
       <Sheet open={planning !== null} onClose={() => setPlanning(null)} title={`Plan ${planning?.name ?? 'trip'}`}>
         <label className="label" htmlFor="trip-month">Month</label>

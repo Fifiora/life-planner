@@ -157,6 +157,22 @@ describe('map search and starting point', () => {
     expect(await screen.findByLabelText('Selected place')).toHaveTextContent('Outpost')
   })
 
+  it('offers the area when only the town is found, zooms there and lets you tap the exact spot', async () => {
+    vi.stubGlobal('fetch', byQuery({ beryl: [{ lat: '37.9', lon: '-113.7', display_name: 'Beryl, Iron County, Utah, United States' }] }))
+    const { container } = renderScreen(<Travel />)
+    await screen.findByTestId('home-line')
+    await search('Outpost x, beryl')
+    expect(await screen.findByText(/Did you mean the area “beryl”/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Selected place')).toBeNull()
+    await userEvent.click(within(screen.getByRole('list', { name: 'Search results' })).getByRole('button', { name: /Beryl, Iron County/ }))
+    expect(screen.getByText(/Tap where Outpost x is on the map/)).toBeInTheDocument()
+    await waitFor(() => expect(container.querySelector('.map-tile')?.getAttribute('src')).toMatch(/tile\.openstreetmap\.org\/11\//))
+    const map = container.querySelector('.travel-map') as Element
+    pointer(map, 'pointerDown', 120, 90)
+    pointer(map, 'pointerUp', 120, 90)
+    expect(await screen.findByLabelText('Selected place')).toHaveTextContent('Outpost x')
+  })
+
   it('lets you tap the map when nothing is found, and keeps the spot as a place', async () => {
     vi.stubGlobal('fetch', answer([]))
     const { container } = renderScreen(<Travel />)

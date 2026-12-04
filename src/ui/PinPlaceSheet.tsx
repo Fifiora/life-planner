@@ -5,7 +5,7 @@ import { SearchResults } from './MapSearch'
 import { usePlaceSearch } from './usePlaceSearch'
 
 /** Put an existing place on the map: search for it (the name is already filled in), pick the right match, or tap the map yourself. */
-export function PinPlaceSheet({ place, home, onPin, onDrop }: { place: Place; home: LatLng | null; onPin: (f: Found) => void; onDrop: () => void }) {
+export function PinPlaceSheet({ place, home, onPin, onDrop, onArea }: { place: Place; home: LatLng | null; onPin: (f: Found) => void; onDrop: () => void; onArea: (area: Found) => void }) {
   const uid = useId()
   const [q, setQ] = useState(place.name)
   const s = usePlaceSearch(home)
@@ -29,7 +29,7 @@ export function PinPlaceSheet({ place, home, onPin, onDrop }: { place: Place; ho
         <input id={`${uid}-q`} className="input grow" value={q} onChange={(e) => setQ(e.target.value)} />
         <button type="submit" className="btn btn-primary" disabled={s.status === 'busy'}>{s.status === 'busy' ? 'Searching…' : 'Search'}</button>
       </form>
-      <SearchResults s={s} home={home} onPick={onPin} label="Matches" alwaysList />
+      <SearchResults s={s} home={home} onPick={onPin} onArea={(f) => onArea(f)} label="Matches" alwaysList />
       <div className="actions">
         <button type="button" className="btn" onClick={onDrop}>Tap the map to place it</button>
       </div>
