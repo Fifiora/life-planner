@@ -45,6 +45,12 @@ export function MapSearch({
     onSelect(f)
   }
 
+  function add(f: Found, kind: 'wish' | 'been' | 'going', hours: number) {
+    onAdd(f, kind, hours)
+    setPicked(null)
+    setQ('')
+  }
+
   const away = picked && home ? milesBetween(home, picked) : null
 
   return (
@@ -73,9 +79,9 @@ export function MapSearch({
             {away != null ? `${miles(away)} from ${home!.label} (straight line, about ${estimateDriveHours(away)} h by road)` : 'Set a starting point to see how far it is.'}
           </span>
           <div className="actions">
-            <button type="button" className="btn btn-small" onClick={() => onAdd(picked, 'wish', away != null ? estimateDriveHours(away) : 0)}>Add to wishlist</button>
-            <button type="button" className="btn btn-small" onClick={() => onAdd(picked, 'going', away != null ? estimateDriveHours(away) : 0)}>Going here</button>
-            <button type="button" className="btn btn-small" onClick={() => onAdd(picked, 'been', away != null ? estimateDriveHours(away) : 0)}>We have been here</button>
+            <button type="button" className="btn btn-small" onClick={() => add(picked, 'wish', away != null ? estimateDriveHours(away) : 0)}>Add to wishlist</button>
+            <button type="button" className="btn btn-small" onClick={() => add(picked, 'going', away != null ? estimateDriveHours(away) : 0)}>Going here</button>
+            <button type="button" className="btn btn-small" onClick={() => add(picked, 'been', away != null ? estimateDriveHours(away) : 0)}>We have been here</button>
             <button type="button" className="btn btn-small" onClick={() => { onSetHome(picked); setPicked(null); onSelect(null) }}>Use as starting point</button>
             <button type="button" className="plain-btn small" onClick={() => { setPicked(null); onSelect(null) }}>Clear</button>
           </div>
