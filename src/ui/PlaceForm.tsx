@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import type { Place } from '../types'
 import { tierFor } from '../lib/travel'
+import { findPlace } from '../lib/geo'
 
 export type PlaceValues = Omit<Place, 'id'>
 
@@ -21,6 +22,23 @@ export function PlaceForm({
   const [notes, setNotes] = useState(initial?.notes ?? '')
   const [error, setError] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
+  const [pin, setPin] = useState<{ lat: number; lng: number } | null>(initial?.lat != null && initial?.lng != null ? { lat: initial.lat, lng: initial.lng } : null)
+  const [pinNote, setPinNote] = useState<string | null>(null)
+  const [looking, setLooking] = useState(false)
+
+  async function locate() {
+    if (!name.trim()) return setPinNote('Type the name first')
+    setLooking(true)
+    setPinNote(null)
+    try {
+      const hit = await findPlace(name)
+      if (hit) { setPin({ lat: hit.lat, lng: hit.lng }); setPinNote(`Pinned: ${hit.label}`) } else setPinNote('Nothing found for that name')
+    } catch (err) {
+      setPinNote(err instanceof Error ? err.message : 'The map lookup is not available right now')
+    } finally {
+      setLooking(false)
+    }
+  }
 
   const parsed = hours.trim() === '' ? NaN : Number(hours)
   const validHours = Number.isFinite(parsed) && parsed >= 0
@@ -35,7 +53,7 @@ export function PlaceForm({
     const c = cost.trim() === '' ? null : Number(cost)
     if (c !== null && !(Number.isFinite(c) && c >= 0)) return setError('Estimated cost must be 0 or more')
     setError(null)
-    onSave({ name: name.trim(), drive_hours: parsed, rank: r, visited: initial?.visited ?? false, est_cost: c, notes: notes.trim() || null })
+    onSave({ name: name.trim(), drive_hours: parsed, rank: r, visited: initial?.visited ?? false, est_cost: c, notes: notes.trim() || null, lat: pin?.lat ?? null, lng: pin?.lng ?? null })
   }
 
   return (
@@ -63,6 +81,12 @@ export function PlaceForm({
           <label className="label" htmlFor={`${uid}-notes`}>Notes</label>
           <input id={`${uid}-notes`} className="input" value={notes} onChange={(e) => setNotes(e.target.value)} />
         </div>
+      </div>
+
+      <div className="find-row">
+        <button type="button" className="btn btn-small" disabled={looking} onClick={locate}>{looking ? 'Looking…' : pin ? 'Find again on map' : 'Find on map'}</button>
+        <span className="muted small" role="status">{pinNote ?? (pin ? 'Pinned on the map' : 'Not on the map yet')}</span>
+        {pin && <button type="button" className="plain-btn small" onClick={() => { setPin(null); setPinNote(null) }}>Remove pin</button>}
       </div>
 
       {tier && (

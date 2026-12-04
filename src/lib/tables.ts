@@ -12,6 +12,7 @@ export const TABLES = [
   'trivia_attempts',
   'places',
   'trip_plans',
+  'flights',
   'income',
   'bills',
   'settings',

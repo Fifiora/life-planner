@@ -28,6 +28,7 @@ const PATHS = {
   download: 'M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14',
   back: 'M19 12H5.5M11 6l-6 6 6 6',
   suitcase: 'M5.5 8h13A1.5 1.5 0 0 1 20 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5v-8A1.5 1.5 0 0 1 5.5 8zM9 8V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V8',
+  plane: 'M20.5 4.5L3.5 11l6 2.5 2.5 6 8.5-15zM9.5 13.5l5-4',
 } as const
 
 export type IconName = keyof typeof PATHS

@@ -60,6 +60,8 @@ export interface Place {
   visited: boolean
   notes?: string | null
   est_cost?: number | null
+  lat?: number | null
+  lng?: number | null
 }
 
 export interface TripPlan {
@@ -234,4 +236,22 @@ export interface CalEvent {
   repeat_until: string | null
   notes: string
   done_on: string[] // dates of repeats that were ticked off
+}
+
+export interface Flight {
+  id: string
+  from_name: string
+  to_name: string
+  from_lat?: number | null
+  from_lng?: number | null
+  to_lat?: number | null
+  to_lng?: number | null
+  depart_date: string
+  return_date?: string | null
+  airline?: string | null
+  flight_number?: string | null
+  confirmation?: string | null
+  cost?: number | null
+  notes?: string | null
+  place_id?: string | null
 }
