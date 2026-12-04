@@ -134,6 +134,33 @@ export async function googleSearch(query: string, key: string, near?: LatLng | n
   return out
 }
 
+/**
+ * Photon (komoot's free geocoder over OpenStreetMap data, no key): it tolerates typos and is built for search-as-you-type.
+ * The public server asks users to be fair, so lookups share the one-per-second queue.
+ */
+export async function photonSearch(query: string, near?: LatLng | null, fetcher: typeof fetch = fetch, limit = 5): Promise<Found[]> {
+  const q = query.trim()
+  if (!q) return []
+  const bias = near ? `&lat=${near.lat}&lon=${near.lng}` : ''
+  const signal = typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(10_000) : undefined
+  const res = await throttled(() => fetcher(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=${limit}&lang=en${bias}`, { headers: { Accept: 'application/json' }, signal }))
+  if (!res.ok) throw new Error('Photon search is not available right now')
+  const data = (await res.json()) as { features?: { geometry?: { coordinates?: number[] }; properties?: Record<string, string | undefined> }[] }
+  const out: Found[] = []
+  for (const f of data.features ?? []) {
+    const [lng, lat] = f.geometry?.coordinates ?? []
+    if (typeof lat !== 'number' || typeof lng !== 'number') continue
+    const p = f.properties ?? {}
+    const street = [p.housenumber, p.street].filter(Boolean).join(' ')
+    const name = p.name || street || p.city || p.county || p.state || ''
+    const near1 = p.city || p.county || p.state
+    const label = [name, near1 && near1 !== name ? near1 : null].filter(Boolean).join(', ')
+    const full = [...new Set([p.name, street, p.city, p.county, p.state, p.country].filter(Boolean) as string[])].join(', ')
+    out.push({ lat, lng, label: label || full, full: full || label })
+  }
+  return out
+}
+
 const US_STATES: Record<string, string> = {
   AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', FL: 'Florida', GA: 'Georgia',
   HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland',
@@ -173,10 +200,10 @@ function variantList(raw: string, fuzzy: boolean): { q: string; exact: boolean; 
   return out.filter((v) => !seen.has(v.q) && seen.add(v.q)).slice(0, 3)
 }
 
-export interface SearchResult { hits: Found[]; usedQuery: string; exact: boolean; /** The hits are the area named after the comma, not the place itself. */ area: boolean; via: 'google' | 'osm'; /** Set when a Google key is saved but Google could not answer, so OpenStreetMap was used. */ googleError?: string }
+export interface SearchResult { hits: Found[]; usedQuery: string; exact: boolean; /** The hits are the area named after the comma, not the place itself. */ area: boolean; via: 'google' | 'photon' | 'osm'; /** Set when a Google key is saved but Google could not answer, so OpenStreetMap was used. */ googleError?: string }
 
 /** Try the variants one after another and stop at the first that finds something. A lookup that fails stops everything. */
-export async function searchPlaces(query: string, opts: { near?: LatLng | null; fetcher?: typeof fetch; fuzzy?: boolean; googleKey?: string | null; /** Suggestions while typing: ask Google only, never OpenStreetMap (its policy forbids search-as-you-type). */ googleOnly?: boolean; onTry?: (q: string) => void } = {}): Promise<SearchResult> {
+export async function searchPlaces(query: string, opts: { near?: LatLng | null; fetcher?: typeof fetch; fuzzy?: boolean; googleKey?: string | null; /** Skip Photon (it is a fuzzy search). */ photon?: boolean; /** Suggestions while typing: Google or Photon only, never Nominatim (its policy forbids search-as-you-type). */ suggestOnly?: boolean; onTry?: (q: string) => void } = {}): Promise<SearchResult> {
   let googleError: string | undefined
   if (opts.googleKey && query.trim()) {
     try {
@@ -186,7 +213,17 @@ export async function searchPlaces(query: string, opts: { near?: LatLng | null; 
       googleError = err instanceof Error ? err.message : 'Google search is not available.'
     }
   }
-  if (opts.googleOnly) return { hits: [], usedQuery: query.trim(), exact: true, area: false, via: 'google', googleError }
+  // Photon next: free, typo tolerant. Skipped for exact lookups (fuzzy off), where a guess would be saved as a pin.
+  if (opts.photon !== false && opts.fuzzy !== false && query.trim()) {
+    try {
+      const hits = await photonSearch(query, opts.near, opts.fetcher ?? fetch)
+      if (hits.length > 0) {
+        const typed = query.split(',')[0].trim().toLowerCase()
+        return { hits, usedQuery: query.trim(), exact: hits[0].label.toLowerCase().includes(typed), area: false, via: 'photon', googleError }
+      }
+    } catch { /* unreachable or throttled: carry on with OpenStreetMap, or nothing while typing */ }
+  }
+  if (opts.suggestOnly) return { hits: [], usedQuery: query.trim(), exact: true, area: false, via: 'osm', googleError }
   const variants = variantList(query, opts.fuzzy ?? true)
   for (let i = 0; i < variants.length; i++) {
     if (i > 0) opts.onTry?.(variants[i].q)

@@ -40,7 +40,7 @@ export function usePlaceSearch(near: LatLng | null, googleKey: string | null = n
     }
     if (!quiet) setState({ ...base, status: 'busy' })
     try {
-      const r = await searchPlaces(typed, { near, googleKey, googleOnly: quiet, onTry: (q) => { if (mine === latest.current) setState((s) => ({ ...s, trying: q })) } })
+      const r = await searchPlaces(typed, { near, googleKey, suggestOnly: quiet, onTry: (q) => { if (mine === latest.current) setState((s) => ({ ...s, trying: q })) } })
       if (mine !== latest.current) return { hits: [], exact: true } // an older search must not select anything
       setState({ ...base, status: r.hits.length ? 'found' : quiet ? 'idle' : 'empty', hits: r.hits, used: r.usedQuery, exact: r.exact, area: r.area, googleError: quiet ? null : r.googleError ?? null })
       return { hits: r.hits, exact: r.exact }

@@ -118,7 +118,7 @@ describe('forgiving place search', () => {
 
   it('falls back to the next wording and says it was not an exact match', async () => {
     const f = byQuery({ outpost: [row('Outpost, Grand County, Utah')] })
-    const r = await searchPlaces('outpostx', { fetcher: f })
+    const r = await searchPlaces('outpostx', { photon: false, fetcher: f })
     expect(r).toMatchObject({ usedQuery: 'outpost', exact: false })
     expect(r.hits).toHaveLength(1)
     expect(f).toHaveBeenCalledTimes(2)
@@ -128,28 +128,28 @@ describe('forgiving place search', () => {
 
   it('offers the town as an area when the place itself is not found, never the bare name', async () => {
     const f = byQuery({ beryl: [row('Beryl, Iron County, Utah, United States')], 'Outpost x': [row('OUTPOST X, Palawan, Philippines')] })
-    const r = await searchPlaces('Outpost x, beryl', { fetcher: f })
+    const r = await searchPlaces('Outpost x, beryl', { photon: false, fetcher: f })
     expect(r).toMatchObject({ usedQuery: 'beryl', exact: false, area: true })
     expect(r.hits[0].full).toContain('Utah')
   })
 
   it('treats a spelled-out state as the same search, so it is still exact', async () => {
-    const r = await searchPlaces('Moab, UT', { fetcher: byQuery({ 'Moab, Utah': [row('Moab, Utah')] }) })
+    const r = await searchPlaces('Moab, UT', { photon: false, fetcher: byQuery({ 'Moab, Utah': [row('Moab, Utah')] }) })
     expect(r).toMatchObject({ usedQuery: 'Moab, Utah', exact: true })
   })
 
   it('gives up with no hits after every wording, and stops at once when the lookup is down', async () => {
     const none = byQuery({})
-    expect((await searchPlaces('Outpostx, Utah', { fetcher: none })).hits).toEqual([])
+    expect((await searchPlaces('Outpostx, Utah', { photon: false, fetcher: none })).hits).toEqual([])
     expect(none).toHaveBeenCalledTimes(2)
     const down = vi.fn(async () => ({ ok: false })) as unknown as typeof fetch
-    await expect(searchPlaces('outpostx', { fetcher: down })).rejects.toThrow(/not available/)
+    await expect(searchPlaces('outpostx', { photon: false, fetcher: down })).rejects.toThrow(/not available/)
     expect(down).toHaveBeenCalledTimes(1)
   })
 
   it('favours places near the starting point without limiting the country', async () => {
     const f = byQuery({ Moab: [row('Moab')] })
-    await searchPlaces('Moab', { fetcher: f, near: { lat: 29.76, lng: -95.37 } })
+    await searchPlaces('Moab', { photon: false, fetcher: f, near: { lat: 29.76, lng: -95.37 } })
     const url = String((f as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0])
     expect(url).toContain('viewbox=')
     expect(url).toContain('bounded=0')

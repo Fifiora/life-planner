@@ -16,7 +16,7 @@ export function SearchResults({ s, home, onPick, onArea, label = 'Search results
       {(s.status === 'error' || s.status === 'offline' || (s.status === 'idle' && s.message)) && <p className="muted small" role="status">{s.message}</p>}
       {s.status === 'empty' && <p className="muted small" role="status">Nothing found for “{s.typed}”. Try the town or city, or add the state (for example “Moab, Utah”).</p>}
       {area && <p className="small" role="status">Could not find “{s.typed}” itself. Did you mean the area “{s.used}”? Choose it to zoom the map there, then tap the exact spot.</p>}
-      {guess && <p className="small" role="status">No exact match for “{s.typed}”. Closest matches for “{s.used}”:</p>}
+      {guess && <p className="small" role="status">No exact match for “{s.typed}”. {s.used === s.typed ? 'Closest matches:' : <>Closest matches for “{s.used}”:</>}</p>}
       {s.status === 'found' && (guess || area || alwaysList || s.suggest || s.hits.length > 1) && (
         <ul className="list search-results" aria-label={label}>
           {s.hits.map((r) => (
@@ -36,7 +36,7 @@ export function MapSearch({
   home, googleKey = null, onSelect, onSetHome, onAdd, onDropPin, onArea, dropped,
 }: {
   home: Home | null
-  /** With a Google key saved in Settings, results come from Google Maps and appear as you type. */
+  /** With a Google key saved in Settings, results come from Google Maps. */
   googleKey?: string | null
   /** Start "tap the map" mode for a place that search could not find. */
   onDropPin: (label: string) => void
@@ -64,9 +64,9 @@ export function MapSearch({
     return () => { alive = false }
   }, [picked, home?.lat, home?.lng]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Suggestions as you type, only with a Google key: a short pause after typing, at least 3 letters.
+  // Suggestions as you type (Google with a key, otherwise Photon): a short pause after typing, at least 3 letters.
   useEffect(() => {
-    if (!googleKey || picked) return
+    if (picked) return
     const t = q.trim()
     if (t.length < 3) return
     typing.current = setTimeout(() => { void s.run(t, { quiet: true }) }, 600)
@@ -110,7 +110,7 @@ export function MapSearch({
         <input id={`${uid}-q`} className="input grow" placeholder="Search a city, address or landmark" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} />
         <button type="submit" className="btn btn-primary" disabled={s.status === 'busy'}>{s.status === 'busy' ? 'Searching…' : 'Search'}</button>
       </form>
-      {!googleKey && <p className="muted small">Results come from OpenStreetMap. For Google Maps results as you type, add a Google key in <a href="#/settings">Settings</a>.</p>}
+      {!googleKey && <p className="muted small">Search uses free OpenStreetMap data and suggests places as you type. For Google Maps results, add a Google key in <a href="#/settings">Settings</a>.</p>}
       <SearchResults s={s} home={home} onPick={pick} onArea={(f, typed) => { s.reset(); onArea(f, typed.split(',')[0].trim()) }} />
       {s.status === 'empty' && <button type="button" className="btn btn-small" onClick={() => { onDropPin(s.typed); s.reset() }}>Drop a pin on the map</button>}
       {picked && (
