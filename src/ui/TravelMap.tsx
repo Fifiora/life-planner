@@ -66,6 +66,8 @@ export function TravelMap({ pins, arcs, height = 340, focus, picking = false, on
         role="img"
         aria-label={`Map with ${pins.length} ${pins.length === 1 ? 'place' : 'places'} and ${arcs.length} ${arcs.length === 1 ? 'flight' : 'flights'}`}
         onPointerDown={(e) => {
+          // Presses on the zoom buttons, a second finger and right clicks are not map taps or drags.
+          if ((e.target as HTMLElement).closest?.('.map-controls') || e.isPrimary === false || (e.button ?? 0) !== 0) return
           drag.current = { x: e.clientX, y: e.clientY, cx: c.x, cy: c.y }
           down.current = { x: e.clientX, y: e.clientY }
           e.currentTarget.setPointerCapture?.(e.pointerId)

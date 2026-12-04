@@ -75,7 +75,14 @@ export async function findPlaces(query: string, limit = 5, fetcher: typeof fetch
   if (!q) return []
   // A box about 8 degrees round the starting point nudges nearby matches first, without hiding places abroad.
   const bias = near ? `&viewbox=${near.lng - 8},${near.lat + 8},${near.lng + 8},${near.lat - 8}&bounded=0` : ''
-  const res = await throttled(() => fetcher(`https://nominatim.openstreetmap.org/search?format=json&limit=${limit}&q=${encodeURIComponent(q)}${bias}`, { headers: { Accept: 'application/json' } }))
+  // One stuck request would hold up the whole queue, so give up after 10 seconds.
+  const signal = typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(10_000) : undefined
+  let res: Response
+  try {
+    res = await throttled(() => fetcher(`https://nominatim.openstreetmap.org/search?format=json&limit=${limit}&q=${encodeURIComponent(q)}${bias}`, { headers: { Accept: 'application/json' }, signal }))
+  } catch {
+    throw new Error('The map lookup is not available right now')
+  }
   if (!res.ok) throw new Error('The map lookup is not available right now')
   const rows = (await res.json()) as { lat: string; lon: string; display_name: string }[]
   const out: Found[] = []

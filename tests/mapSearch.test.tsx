@@ -187,6 +187,12 @@ describe('map search and starting point', () => {
     pointer(map, 'pointerDown', 100, 100)
     pointer(map, 'pointerUp', 140, 100)
     expect(screen.queryByLabelText('Selected place')).toBeNull()
+    // A press on the zoom buttons is not a tap on the map either.
+    const zoomIn = screen.getByRole('button', { name: 'Zoom in' })
+    pointer(zoomIn, 'pointerDown', 100, 100)
+    pointer(zoomIn, 'pointerUp', 100, 100)
+    expect(screen.queryByLabelText('Selected place')).toBeNull()
+    expect(screen.getByText(/Tap where zzzz is/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByText(/Tap where zzzz is/)).toBeNull()
   })

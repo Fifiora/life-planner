@@ -138,7 +138,8 @@ export default function Travel() {
     busy.current = true
     setLocating(true)
     const batch = toLocate.slice(0, 10).map((u) => u.place)
-    let pinned = 0, several = 0, missed = 0
+    const pinnedNames: string[] = []
+    let several = 0, missed = 0
     try {
       for (let i = 0; i < batch.length; i++) {
         if (!alive.current) return
@@ -149,10 +150,10 @@ export default function Travel() {
         const live = placesNow.current.find((x) => x.id === p.id)
         if (!live || (live.lat != null && live.lng != null)) continue // pinned meanwhile, for example from the other phone
         if (r.hits.length === 0) { recordMiss(p.id, p.name); missed++ }
-        else if (r.hits.length === 1) { await places.update(p.id, { lat: r.hits[0].lat, lng: r.hits[0].lng }); pinned++ }
+        else if (r.hits.length === 1) { await places.update(p.id, { lat: r.hits[0].lat, lng: r.hits[0].lng }); pinnedNames.push(`${p.name} (${r.hits[0].label})`) }
         else several++
       }
-      setLocateNote([pinned ? `Pinned ${pinned}.` : null, several ? `${several} had several matches: use Find on map to choose.` : null, missed ? `${missed} could not be found: use Find on map to try another name or tap the map.` : null].filter(Boolean).join(' '))
+      setLocateNote([pinnedNames.length ? `Pinned ${pinnedNames.join('; ')}. Check they look right.` : null, several ? `${several} had several matches: use Find on map to choose.` : null, missed ? `${missed} could not be found: use Find on map to try another name or tap the map.` : null].filter(Boolean).join(' '))
     } catch (err) {
       setLocateNote(err instanceof Error ? err.message : 'The map lookup is not available right now')
     } finally {
@@ -290,7 +291,7 @@ export default function Travel() {
 
       <section className="card">
         <div className="card-head"><div className="card-title"><span className="accent-bar" style={{ background: 'var(--travel)' }} /><h2>Trip plan</h2></div></div>
-        <TripTimeline trips={trips.rows} places={places.rows} onToggleDone={toggleTrip} onRemove={(t) => trips.remove(t.id)} onShow={(p) => { if (p.lat != null && p.lng != null) flyTo({ lat: p.lat, lng: p.lng }); scrollToMap() }} onLocate={setPinning} />
+        <TripTimeline trips={trips.rows} places={places.rows} onToggleDone={toggleTrip} onRemove={(t) => trips.remove(t.id)} onShow={(p) => { const kind = allPins.find((x) => x.id === p.id)?.kind; if (kind) setShow((v) => ({ ...v, [kind]: true })); if (p.lat != null && p.lng != null) flyTo({ lat: p.lat, lng: p.lng }); scrollToMap() }} onLocate={setPinning} />
       </section>
 
       <section className="card">

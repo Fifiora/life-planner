@@ -31,7 +31,7 @@ export function usePlaceSearch(near: LatLng | null): PlaceSearch {
     setState({ ...base, status: 'busy' })
     try {
       const r = await searchPlaces(typed, { near, onTry: (q) => { if (mine === latest.current) setState((s) => ({ ...s, trying: q })) } })
-      if (mine !== latest.current) return { hits: r.hits, exact: r.exact }
+      if (mine !== latest.current) return { hits: [], exact: true } // an older search must not select anything
       setState({ ...base, status: r.hits.length ? 'found' : 'empty', hits: r.hits, used: r.usedQuery, exact: r.exact })
       return { hits: r.hits, exact: r.exact }
     } catch (err) {
