@@ -20,7 +20,7 @@ describe('TravelMap', () => {
   })
   it('shows a labelled pin, two airport dots for a flight, and OpenStreetMap tiles with credit', () => {
     const { container } = render(
-      <TravelMap pins={[{ id: 'p', label: 'Austin', lat: 30.27, lng: -97.74, kind: 'place' }]} arcs={[{ id: 'f', label: 'a to b', from: { lat: 29.98, lng: -95.34 }, to: { lat: 30.2, lng: -97.67 } }]} />,
+      <TravelMap pins={[{ id: 'p', label: 'Austin', lat: 30.27, lng: -97.74, kind: 'wish' }]} arcs={[{ id: 'f', label: 'a to b', from: { lat: 29.98, lng: -95.34 }, to: { lat: 30.2, lng: -97.67 } }]} />,
     )
     expect(screen.getByText('Austin')).toBeInTheDocument()
     expect(container.querySelectorAll('.map-pin.airport')).toHaveLength(2)
@@ -31,7 +31,7 @@ describe('TravelMap', () => {
     expect(screen.getByText(/OpenStreetMap contributors/)).toBeInTheDocument()
   })
   it('zooms with the buttons and goes back with Fit', async () => {
-    const { container } = render(<TravelMap pins={[{ id: 'p', label: 'A', lat: 30, lng: -97, kind: 'place' }]} arcs={[]} />)
+    const { container } = render(<TravelMap pins={[{ id: 'p', label: 'A', lat: 30, lng: -97, kind: 'wish' }]} arcs={[]} />)
     const zoomOf = () => Number((container.querySelector('img.map-tile') as HTMLImageElement).src.split('/').slice(-3)[0])
     const start = zoomOf()
     await userEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
@@ -104,7 +104,7 @@ describe('Travel screen', () => {
     expect(screen.getByText('Dallas to Miami')).toBeInTheDocument()
     expect(container.querySelectorAll('.map-arcs path')).toHaveLength(1)
     expect(container.querySelector('.travel-map .map-pin b')?.textContent).toBe('Austin')
-    expect(container.querySelectorAll('.travel-map .map-pin.place')).toHaveLength(1)
+    expect(container.querySelectorAll('.travel-map .map-pin.wish')).toHaveLength(1)
   })
   it('adds a flight from the + button', async () => {
     seedPlanner()

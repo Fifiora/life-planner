@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { airportQuery, arcPath, distanceKm, findPlace, fitView, project, unproject } from '../src/lib/geo'
+import { airportQuery, arcPath, distanceKm, estimateDriveHours, findPlace, findPlaces, fitView, milesBetween, project, unproject } from '../src/lib/geo'
 
 describe('map maths', () => {
   it('projects and unprojects to the same point', () => {
@@ -37,7 +37,7 @@ describe('place lookup', () => {
   it('returns the first hit as numbers with a short label', async () => {
     const fetcher = vi.fn(async () => ({ ok: true, json: async () => [{ lat: '30.2711', lon: '-97.7437', display_name: 'Austin, Travis County, Texas, United States' }] })) as unknown as typeof fetch
     const hit = await findPlace('Austin', fetcher)
-    expect(hit).toEqual({ lat: 30.2711, lng: -97.7437, label: 'Austin, Travis County' })
+    expect(hit).toEqual({ lat: 30.2711, lng: -97.7437, label: 'Austin, Travis County', full: 'Austin, Travis County, Texas, United States' })
     expect(String((fetcher as any).mock.calls[0][0])).toContain('q=Austin')
   })
   it('returns null when nothing is found or the text is empty, and throws when the service is down', async () => {
@@ -45,5 +45,20 @@ describe('place lookup', () => {
     expect(await findPlace('zzzz', none)).toBeNull()
     expect(await findPlace('  ', none)).toBeNull()
     await expect(findPlace('x', (async () => ({ ok: false })) as unknown as typeof fetch)).rejects.toThrow(/not available/)
+  })
+})
+
+describe('distance from home', () => {
+  it('measures miles and turns them into a rough drive time', () => {
+    const mi = milesBetween({ lat: 29.76, lng: -95.37 }, { lat: 30.27, lng: -97.74 })
+    expect(mi).toBeGreaterThan(140)
+    expect(mi).toBeLessThan(165)
+    expect(estimateDriveHours(150)).toBe(3)
+    expect(estimateDriveHours(0)).toBe(0)
+  })
+  it('returns several results when asked and skips ones without numbers', async () => {
+    const f = (async () => ({ ok: true, json: async () => [{ lat: '1', lon: '2', display_name: 'A, B' }, { lat: 'x', lon: '2', display_name: 'Bad' }, { lat: '3', lon: '4', display_name: 'C, D, E' }] })) as unknown as typeof fetch
+    const r = await findPlaces('q', 5, f)
+    expect(r.map((x) => x.label)).toEqual(['A, B', 'C, D'])
   })
 })

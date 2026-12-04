@@ -5,11 +5,11 @@ import { airportQuery, findPlace } from '../lib/geo'
 export type FlightValues = Omit<Flight, 'id'>
 type Spot = { lat: number; lng: number } | null
 
-export function FlightForm({ initial, places, onSave, onDelete }: { initial?: Partial<Flight>; places: Place[]; onSave: (v: FlightValues) => void; onDelete?: () => void }) {
+export function FlightForm({ initial, places, home, onSave, onDelete }: { initial?: Partial<Flight>; places: Place[]; home?: { lat: number; lng: number; label: string } | null; onSave: (v: FlightValues) => void; onDelete?: () => void }) {
   const uid = useId()
-  const [from, setFrom] = useState(initial?.from_name ?? '')
+  const [from, setFrom] = useState(initial?.from_name ?? (initial ? '' : home?.label.split(',')[0] ?? ''))
   const [to, setTo] = useState(initial?.to_name ?? '')
-  const [fromSpot, setFromSpot] = useState<Spot>(initial?.from_lat != null && initial?.from_lng != null ? { lat: initial.from_lat, lng: initial.from_lng } : null)
+  const [fromSpot, setFromSpot] = useState<Spot>(initial?.from_lat != null && initial?.from_lng != null ? { lat: initial.from_lat, lng: initial.from_lng } : !initial && home ? { lat: home.lat, lng: home.lng } : null)
   const [toSpot, setToSpot] = useState<Spot>(initial?.to_lat != null && initial?.to_lng != null ? { lat: initial.to_lat, lng: initial.to_lng } : null)
   const [depart, setDepart] = useState(initial?.depart_date ?? '')
   const [back, setBack] = useState(initial?.return_date ?? '')

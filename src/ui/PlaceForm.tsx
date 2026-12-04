@@ -22,6 +22,8 @@ export function PlaceForm({
   const [notes, setNotes] = useState(initial?.notes ?? '')
   const [error, setError] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
+  const [visited, setVisited] = useState(initial?.visited ?? false)
+  const [visitedOn, setVisitedOn] = useState(initial?.visited_on ?? '')
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(initial?.lat != null && initial?.lng != null ? { lat: initial.lat, lng: initial.lng } : null)
   const [pinNote, setPinNote] = useState<string | null>(null)
   const [looking, setLooking] = useState(false)
@@ -53,7 +55,7 @@ export function PlaceForm({
     const c = cost.trim() === '' ? null : Number(cost)
     if (c !== null && !(Number.isFinite(c) && c >= 0)) return setError('Estimated cost must be 0 or more')
     setError(null)
-    onSave({ name: name.trim(), drive_hours: parsed, rank: r, visited: initial?.visited ?? false, est_cost: c, notes: notes.trim() || null, lat: pin?.lat ?? null, lng: pin?.lng ?? null })
+    onSave({ name: name.trim(), drive_hours: parsed, rank: r, visited, visited_on: visited ? visitedOn || null : null, est_cost: c, notes: notes.trim() || null, lat: pin?.lat ?? null, lng: pin?.lng ?? null })
   }
 
   return (
@@ -82,6 +84,16 @@ export function PlaceForm({
           <input id={`${uid}-notes`} className="input" value={notes} onChange={(e) => setNotes(e.target.value)} />
         </div>
       </div>
+
+      <label className="check-row">
+        <input type="checkbox" checked={visited} onChange={(e) => setVisited(e.target.checked)} /> We have been here
+      </label>
+      {visited && (
+        <>
+          <label className="label" htmlFor={`${uid}-on`}>When (optional)</label>
+          <input id={`${uid}-on`} className="input" type="date" value={visitedOn} onChange={(e) => setVisitedOn(e.target.value)} />
+        </>
+      )}
 
       <div className="find-row">
         <button type="button" className="btn btn-small" disabled={looking} onClick={locate}>{looking ? 'Looking…' : pin ? 'Find again on map' : 'Find on map'}</button>

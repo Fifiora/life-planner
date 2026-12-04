@@ -614,9 +614,25 @@ p.muted a, .card p > a { color: var(--brand); text-decoration: underline; text-u
 .map-arcs path { fill: none; stroke: var(--brand); stroke-width: 2; stroke-dasharray: 6 5; }
 .map-pin { position: absolute; transform: translate(-50%, -50%); pointer-events: none; }
 .map-pin i { display: block; width: 0.875rem; height: 0.875rem; border-radius: 50%; background: var(--brand); border: 2px solid var(--card-solid); box-shadow: 0 0 0 1px var(--ink); }
-.map-pin.visited i { background: var(--ok); }
+.map-pin.been i { background: var(--ok); }
+.map-pin.going i { background: var(--brand); box-shadow: 0 0 0 1px var(--ink), 0 0 0 4px color-mix(in srgb, var(--brand) 30%, transparent); }
+.map-pin.wish i { background: var(--card-solid); box-shadow: 0 0 0 2px var(--muted); }
+.map-pin.home i { border-radius: 0.25rem; background: var(--ink); box-shadow: 0 0 0 1px var(--card-solid); }
+.map-pin.found i { width: 1.125rem; height: 1.125rem; background: var(--danger); box-shadow: 0 0 0 2px var(--card-solid); }
 .map-pin.airport i { width: 0.625rem; height: 0.625rem; background: var(--card-solid); box-shadow: 0 0 0 2px var(--brand); border: 0; }
 .map-pin b { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 0.125rem; padding: 0 0.375rem; border-radius: 0.375rem; background: var(--card-solid); color: var(--ink); font-size: 0.75rem; font-weight: 500; white-space: nowrap; box-shadow: 0 0 0 1px var(--line); }
 .map-controls { position: absolute; top: 0.5rem; right: 0.5rem; display: grid; gap: 0.25rem; }
 .map-credit { position: absolute; left: 0; bottom: 0; padding: 0 0.375rem; background: color-mix(in srgb, var(--card-solid) 85%, transparent); color: var(--muted); font-size: 0.625rem; }
 .find-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.5rem; }
+
+.map-search { display: grid; gap: 0.5rem; margin-bottom: 0.75rem; }
+.map-search .find-row { margin-top: 0; flex-wrap: nowrap; }
+.search-results .plain-btn { text-align: left; }
+.found-card { padding: 0.75rem; border-radius: var(--radius-control); background: var(--raised); }
+.legend { display: flex; flex-wrap: wrap; gap: 0.375rem; margin-bottom: 0.5rem; }
+.legend-chip { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 32px; padding: 0 0.625rem; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit; font-size: 0.8125rem; cursor: pointer; }
+.legend-chip.on { color: var(--ink); background: var(--raised); }
+.legend-chip.static { cursor: default; }
+.legend-chip .map-pin { position: static; transform: none; display: inline-flex; }
+.map-dash { width: 1.25rem; border-top: 2px dashed var(--brand); }
+.check-row { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.75rem; }

@@ -13,12 +13,20 @@ import { TripTimeline } from '../ui/TripTimeline'
 import { Icon } from '../ui/Icon'
 import { FlightForm } from '../ui/FlightForm'
 import { TravelMap, type MapArc, type MapPin } from '../ui/TravelMap'
-import { distanceKm } from '../lib/geo'
+import { MapSearch, type Home } from '../ui/MapSearch'
+import { distanceKm, miles, milesBetween, type Found } from '../lib/geo'
+import { KIND_LABEL, placePins, type PinKind } from '../lib/mapPins'
+import { newId } from '../lib/ids'
+import { useSettings } from '../data/useSettings'
 
 export default function Travel() {
   const places = useTable<Place>('places')
   const trips = useTable<TripPlan>('trip_plans')
   const flights = useTable<Flight>('flights')
+  const settings = useSettings()
+  const [found, setFound] = useState<Found | null>(null)
+  const [focusN, setFocusN] = useState(0)
+  const [show, setShow] = useState<Record<PinKind, boolean>>({ been: true, going: true, wish: true })
   const [addingFlight, setAddingFlight] = useState(false)
   const [editingFlight, setEditingFlight] = useState<Flight | null>(null)
   const [adding, setAdding] = useState(false)
@@ -35,9 +43,16 @@ export default function Travel() {
   const today = todayCT()
   const upcomingFlights = flights.rows.filter((f) => (f.return_date ?? f.depart_date) >= today).sort((a, b) => a.depart_date.localeCompare(b.depart_date))
   const pastFlights = flights.rows.filter((f) => (f.return_date ?? f.depart_date) < today).sort((a, b) => b.depart_date.localeCompare(a.depart_date))
-  const pins: MapPin[] = places.rows
-    .filter((p) => p.lat != null && p.lng != null)
-    .map((p) => ({ id: p.id, label: p.name, lat: p.lat as number, lng: p.lng as number, kind: p.visited ? 'visited' : 'place' }))
+  const hLat = Number(settings.get('home_lat'))
+  const hLng = Number(settings.get('home_lng'))
+  const home: Home | null = settings.get('home_lat') && settings.get('home_lng') && Number.isFinite(hLat) && Number.isFinite(hLng) ? { lat: hLat, lng: hLng, label: settings.get('home_name') || 'Home' } : null
+  const allPins = placePins(places.rows, trips.rows)
+  const count = (k: PinKind) => allPins.filter((p) => p.kind === k).length
+  const pins: MapPin[] = [
+    ...allPins.filter((p) => show[p.kind]),
+    ...(home ? [{ id: 'home', label: home.label, lat: home.lat, lng: home.lng, kind: 'home' as const }] : []),
+    ...(found ? [{ id: 'found', label: found.label, lat: found.lat, lng: found.lng, kind: 'found' as const }] : []),
+  ]
   const arcs: MapArc[] = flights.rows
     .filter((f) => f.from_lat != null && f.from_lng != null && f.to_lat != null && f.to_lng != null)
     .map((f) => ({ id: f.id, label: `${f.from_name} to ${f.to_name}`, from: { lat: f.from_lat as number, lng: f.from_lng as number }, to: { lat: f.to_lat as number, lng: f.to_lng as number } }))
@@ -66,10 +81,23 @@ export default function Travel() {
     )
   }
 
+  async function setHome(f: Found) {
+    await settings.set('home_name', f.label)
+    await settings.set('home_lat', String(f.lat))
+    await settings.set('home_lng', String(f.lng))
+  }
+
+  async function addFromFound(f: Found, kind: 'wish' | 'been' | 'going', driveHours: number) {
+    const place: Place = { id: newId(), name: f.label.split(',')[0], drive_hours: driveHours, rank: 99, visited: kind === 'been', visited_on: kind === 'been' ? todayCT() : null, notes: null, est_cost: null, lat: f.lat, lng: f.lng }
+    await places.insert(place)
+    setFound(null)
+    if (kind === 'going') { setPlanning(place); setMonth(monthKeyCT()) }
+  }
+
   async function toggleTrip(t: TripPlan) {
     const done = t.status !== 'done'
     await trips.update(t.id, { status: done ? 'done' : 'planned' })
-    await places.update(t.place_id, { visited: done })
+    await places.update(t.place_id, { visited: done, ...(done ? { visited_on: todayCT() } : {}) })
   }
 
   const renderPlace = (p: Place) => (
@@ -79,7 +107,7 @@ export default function Travel() {
         <button type="button" className="plain-btn" onClick={() => setEditing(p)}>
           <strong style={{ textDecoration: p.visited ? 'line-through' : undefined }}>{p.name}</strong>
         </button>
-        <span className="muted small block-text">{p.drive_hours} h drive{p.est_cost ? ` · ~${money(p.est_cost)}` : ''}{p.visited ? ' · visited' : ''}</span>
+        <span className="muted small block-text">{p.drive_hours} h drive{p.est_cost ? ` · ~${money(p.est_cost)}` : ''}{home && p.lat != null && p.lng != null ? ` · ${miles(milesBetween(home, { lat: p.lat, lng: p.lng }))} from ${home.label.split(',')[0]}` : ''}{p.visited ? ` · visited${p.visited_on ? ` ${monthLabel(p.visited_on.slice(0, 7))}` : ''}` : ''}</span>
         {p.notes && <span className="muted small block-text">{p.notes}</span>}
       </span>
       <button type="button" className="btn btn-small" onClick={() => { setPlanning(p); setMonth(monthKeyCT()) }}>Plan</button>
@@ -120,8 +148,26 @@ export default function Travel() {
 
       <section className="card wide">
         <div className="card-head"><div className="card-title"><span className="accent-bar" style={{ background: 'var(--travel)' }} /><h2>Map</h2></div></div>
-        <TravelMap pins={pins} arcs={arcs} />
-        <p className="muted small">Drag to move, use + and − to zoom. Places show once you pin them; flights show once both ends are pinned.</p>
+        <p className="small" data-testid="home-line">
+          {home ? <>Starting point: <strong>{home.label}</strong>. Distances are measured from here.</> : <span className="muted">No starting point yet. Search for your home city and choose “Use as starting point”.</span>}
+        </p>
+        <MapSearch
+          home={home}
+          onSelect={(f) => { setFound(f); if (f) setFocusN((n) => n + 1) }}
+          onSetHome={setHome}
+          onAdd={addFromFound}
+        />
+        <div className="legend" role="group" aria-label="Show on the map">
+          {(['been', 'going', 'wish'] as const).map((k) => (
+            <button key={k} type="button" className={`legend-chip${show[k] ? ' on' : ''}`} aria-pressed={show[k]} onClick={() => setShow((v) => ({ ...v, [k]: !v[k] }))}>
+              <span className={`map-pin ${k}`}><i /></span>{KIND_LABEL[k]} · {count(k)}
+            </button>
+          ))}
+          <span className="legend-chip static"><span className="map-pin home"><i /></span>Starting point</span>
+          <span className="legend-chip static"><span className="map-dash" />Flight</span>
+        </div>
+        <TravelMap pins={pins} arcs={arcs} focus={found ? { lat: found.lat, lng: found.lng, n: focusN } : null} />
+        <p className="muted small">Drag to move, use + and − to zoom. Places show once they are pinned; flights show once both ends are pinned.</p>
       </section>
 
       <section className="card">
@@ -167,7 +213,7 @@ export default function Travel() {
       </section>
 
       <Sheet open={addingFlight} onClose={() => setAddingFlight(false)} title="Add a flight">
-        <FlightForm places={places.rows} onSave={async (v) => { await flights.insert(v); setAddingFlight(false) }} />
+        <FlightForm places={places.rows} home={home} onSave={async (v) => { await flights.insert(v); setAddingFlight(false) }} />
       </Sheet>
       <Sheet open={editingFlight !== null} onClose={() => setEditingFlight(null)} title="Edit flight">
         {editingFlight && (
@@ -175,6 +221,7 @@ export default function Travel() {
             key={editingFlight.id}
             initial={editingFlight}
             places={places.rows}
+            home={home}
             onSave={async (v) => { await flights.update(editingFlight.id, v); setEditingFlight(null) }}
             onDelete={async () => { await flights.remove(editingFlight.id); setEditingFlight(null) }}
           />

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { MAX_ZOOM, MIN_ZOOM, TILE, arcPath, fitView, project, unproject, type LatLng } from '../lib/geo'
 
-export interface MapPin extends LatLng { id: string; label: string; kind: 'place' | 'visited' | 'airport' }
+export interface MapPin extends LatLng { id: string; label: string; kind: 'been' | 'going' | 'wish' | 'home' | 'found' }
 export interface MapArc { id: string; from: LatLng; to: LatLng; label: string }
 
 /** A small pan-and-zoom map made of OpenStreetMap tile images, with pins and flight arcs on top. */
-export function TravelMap({ pins, arcs, height = 320 }: { pins: MapPin[]; arcs: MapArc[]; height?: number }) {
+export function TravelMap({ pins, arcs, height = 340, focus }: { pins: MapPin[]; arcs: MapArc[]; height?: number; focus?: { lat: number; lng: number; n: number } | null }) {
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(640)
   const points = useMemo(() => [...pins, ...arcs.flatMap((a) => [a.from, a.to])], [pins, arcs])
@@ -22,6 +22,11 @@ export function TravelMap({ pins, arcs, height = 320 }: { pins: MapPin[]; arcs: 
     setWidth(el.clientWidth || 640)
     return () => ro.disconnect()
   }, [])
+
+  // Searching for a place flies the map to it.
+  useEffect(() => {
+    if (focus) setView({ center: { lat: focus.lat, lng: focus.lng }, zoom: 9 })
+  }, [focus?.n]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const zoom = current.zoom
   const c = project(current.center, zoom)

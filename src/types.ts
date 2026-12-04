@@ -62,6 +62,7 @@ export interface Place {
   est_cost?: number | null
   lat?: number | null
   lng?: number | null
+  visited_on?: string | null
 }
 
 export interface TripPlan {

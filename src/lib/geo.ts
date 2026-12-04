@@ -51,21 +51,27 @@ export function distanceKm(a: LatLng, b: LatLng): number {
   return 2 * 6371 * Math.asin(Math.sqrt(h))
 }
 
-export interface Found extends LatLng { label: string }
+export interface Found extends LatLng { label: string; full: string }
 
-/** Look a place up on OpenStreetMap's Nominatim. Only called when the person presses "Find on map". */
-export async function findPlace(query: string, fetcher: typeof fetch = fetch): Promise<Found | null> {
+/** Look places up on OpenStreetMap's Nominatim. Only called when the person presses Search / Find on map. */
+export async function findPlaces(query: string, limit = 5, fetcher: typeof fetch = fetch): Promise<Found[]> {
   const q = query.trim()
-  if (!q) return null
-  const res = await fetcher(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`, { headers: { Accept: 'application/json' } })
+  if (!q) return []
+  const res = await fetcher(`https://nominatim.openstreetmap.org/search?format=json&limit=${limit}&q=${encodeURIComponent(q)}`, { headers: { Accept: 'application/json' } })
   if (!res.ok) throw new Error('The map lookup is not available right now')
   const rows = (await res.json()) as { lat: string; lon: string; display_name: string }[]
-  const hit = rows[0]
-  if (!hit) return null
-  const lat = Number(hit.lat)
-  const lng = Number(hit.lon)
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
-  return { lat, lng, label: hit.display_name.split(',').slice(0, 2).join(',').trim() }
+  const out: Found[] = []
+  for (const r of rows) {
+    const lat = Number(r.lat)
+    const lng = Number(r.lon)
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue
+    out.push({ lat, lng, label: r.display_name.split(',').slice(0, 2).join(',').trim(), full: r.display_name })
+  }
+  return out
+}
+
+export async function findPlace(query: string, fetcher: typeof fetch = fetch): Promise<Found | null> {
+  return (await findPlaces(query, 1, fetcher))[0] ?? null
 }
 
 /** A three-letter airport code is looked up as an airport; anything else as typed. */
@@ -73,3 +79,12 @@ export function airportQuery(text: string): string {
   const t = text.trim()
   return /^[A-Za-z]{3}$/.test(t) ? `${t.toUpperCase()} airport` : t
 }
+
+export const milesBetween = (a: LatLng, b: LatLng) => distanceKm(a, b) * 0.621371
+
+/** A rough drive time from a straight-line distance: roads run about 20% longer than the crow flies, at about 60 mph. */
+export function estimateDriveHours(miles: number): number {
+  return Math.round(((miles * 1.2) / 60) * 10) / 10
+}
+
+export const miles = (n: number) => `${Math.round(n).toLocaleString()} mi`
