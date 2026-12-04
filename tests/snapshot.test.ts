@@ -111,3 +111,11 @@ describe('buildViewLink', () => {
     expect(buildViewLink('https://x.io/y/#/finance', 'g.abc')).toBe('https://x.io/y/#v=g.abc')
   })
 })
+
+describe('view-only links and the Google key', () => {
+  it('leaves the Google key out of a shared link but keeps the other settings', () => {
+    const out = trimForSharing({ settings: [{ id: '1', key: 'google_places_key', value: 'SECRET' }, { id: '2', key: 'home_name', value: 'Houston' }] }, '2026-11-01')
+    expect(out.settings).toEqual([{ id: '2', key: 'home_name', value: 'Houston' }])
+    expect(JSON.stringify(out)).not.toContain('SECRET')
+  })
+})

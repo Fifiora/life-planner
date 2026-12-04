@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { driveRoute, duration, estimateDriveHours, flightMinutes, googleDirections, miles, milesBetween, type Found, type LatLng, type Route } from '../lib/geo'
 
 import { usePlaceSearch, type PlaceSearch } from './usePlaceSearch'
@@ -11,12 +11,13 @@ export function SearchResults({ s, home, onPick, onArea, label = 'Search results
   const guess = s.status === 'found' && !s.exact && !s.area
   return (
     <>
+      {s.googleError && <p className="muted small" role="status">{s.googleError} Showing OpenStreetMap results instead.</p>}
       {s.status === 'busy' && <p className="muted small" role="status">Searching…{s.trying ? ` trying “${s.trying}”` : ''}</p>}
       {(s.status === 'error' || s.status === 'offline' || (s.status === 'idle' && s.message)) && <p className="muted small" role="status">{s.message}</p>}
       {s.status === 'empty' && <p className="muted small" role="status">Nothing found for “{s.typed}”. Try the town or city, or add the state (for example “Moab, Utah”).</p>}
       {area && <p className="small" role="status">Could not find “{s.typed}” itself. Did you mean the area “{s.used}”? Choose it to zoom the map there, then tap the exact spot.</p>}
       {guess && <p className="small" role="status">No exact match for “{s.typed}”. Closest matches for “{s.used}”:</p>}
-      {s.status === 'found' && (guess || area || alwaysList || s.hits.length > 1) && (
+      {s.status === 'found' && (guess || area || alwaysList || s.suggest || s.hits.length > 1) && (
         <ul className="list search-results" aria-label={label}>
           {s.hits.map((r) => (
             <li key={`${r.lat},${r.lng}`} className="list-row">
@@ -32,9 +33,11 @@ export function SearchResults({ s, home, onPick, onArea, label = 'Search results
 
 /** Search the world for a place, see how far it is from home, and keep it as been / wishlist / going / home. */
 export function MapSearch({
-  home, onSelect, onSetHome, onAdd, onDropPin, onArea, dropped,
+  home, googleKey = null, onSelect, onSetHome, onAdd, onDropPin, onArea, dropped,
 }: {
   home: Home | null
+  /** With a Google key saved in Settings, results come from Google Maps and appear as you type. */
+  googleKey?: string | null
   /** Start "tap the map" mode for a place that search could not find. */
   onDropPin: (label: string) => void
   /** Zoom the map to an area and start "tap the map" mode for the place that was typed. */
@@ -47,8 +50,9 @@ export function MapSearch({
 }) {
   const uid = useId()
   const [q, setQ] = useState('')
-  const s = usePlaceSearch(home)
+  const s = usePlaceSearch(home, googleKey)
   const [picked, setPicked] = useState<Found | null>(null)
+  const typing = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [route, setRoute] = useState<Route | null | 'loading' | 'failed'>(null)
 
   // The driving route from the starting point to the chosen place.
@@ -60,8 +64,18 @@ export function MapSearch({
     return () => { alive = false }
   }, [picked, home?.lat, home?.lng]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Suggestions as you type, only with a Google key: a short pause after typing, at least 3 letters.
+  useEffect(() => {
+    if (!googleKey || picked) return
+    const t = q.trim()
+    if (t.length < 3) return
+    typing.current = setTimeout(() => { void s.run(t, { quiet: true }) }, 600)
+    return () => { if (typing.current) clearTimeout(typing.current) }
+  }, [q, googleKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
   async function search(e: FormEvent) {
     e.preventDefault()
+    if (typing.current) clearTimeout(typing.current)
     setPicked(null)
     onSelect(null)
     const r = await s.run(q)
@@ -93,9 +107,10 @@ export function MapSearch({
     <div className="map-search">
       <form onSubmit={search} role="search" className="find-row">
         <label className="sr-only" htmlFor={`${uid}-q`}>Search for a place</label>
-        <input id={`${uid}-q`} className="input grow" placeholder="Search a city, address or landmark" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input id={`${uid}-q`} className="input grow" placeholder="Search a city, address or landmark" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} />
         <button type="submit" className="btn btn-primary" disabled={s.status === 'busy'}>{s.status === 'busy' ? 'Searching…' : 'Search'}</button>
       </form>
+      {!googleKey && <p className="muted small">Results come from OpenStreetMap. For Google Maps results as you type, add a Google key in <a href="#/settings">Settings</a>.</p>}
       <SearchResults s={s} home={home} onPick={pick} onArea={(f, typed) => { s.reset(); onArea(f, typed.split(',')[0].trim()) }} />
       {s.status === 'empty' && <button type="button" className="btn btn-small" onClick={() => { onDropPin(s.typed); s.reset() }}>Drop a pin on the map</button>}
       {picked && (

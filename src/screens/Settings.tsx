@@ -45,6 +45,7 @@ export default function Settings() {
   const [ambient, setAmbientState] = useState<AmbientId>(getAmbient)
   const [accent, setAccentState] = useState<AccentId>(getAccent)
   const [lockAfter, setLockAfter] = useState(() => localStorage.getItem('lp.lockAfter') ?? '1')
+  const [gkey, setGkey] = useState<string | null>(null)
   const [pin1, setPin1] = useState('')
   const [pin2, setPin2] = useState('')
   const [pinError, setPinError] = useState<string | null>(null)
@@ -150,6 +151,33 @@ export default function Settings() {
             }}
           >Save</button>
         </div>
+      </section>
+
+      <section className="card">
+        <h2>Google Maps search</h2>
+        <p className="muted small">
+          Optional. With a Google key, Travel search uses Google Maps: it finds businesses, venues and small places, and suggests
+          matches as you type. Without one, search uses OpenStreetMap. The key is kept with your planner data, is not in the
+          app's code, and is left out of view-only links.
+        </p>
+        <label className="label" htmlFor="gkey">Google Maps key</label>
+        <input id="gkey" className="input" type="password" autoComplete="off" placeholder="Paste your key" value={gkey ?? settings.get('google_places_key') ?? ''} onChange={(e) => setGkey(e.target.value)} />
+        <div className="actions">
+          <button type="button" className="btn btn-primary" onClick={async () => { await settings.set('google_places_key', (gkey ?? settings.get('google_places_key') ?? '').trim()); setGkey(null); toast('Google key saved') }}>Save key</button>
+          {(settings.get('google_places_key') ?? '') !== '' && (
+            <button type="button" className="btn" onClick={async () => { await settings.set('google_places_key', ''); setGkey(null); toast('Google key removed') }}>Remove key</button>
+          )}
+        </div>
+        <details>
+          <summary className="small">How to get a key</summary>
+          <ol className="small">
+            <li>In Google Cloud Console, create a project and turn on billing. Google gives a monthly free allowance, but a card is required. Add a budget alert so you are told before anything is charged.</li>
+            <li>Enable “Places API (New)”.</li>
+            <li>Under Credentials, create an API key.</li>
+            <li>Restrict it: Websites, add <code>https://fifiora.github.io/*</code>, and limit the API to Places API (New). This stops anyone else using it.</li>
+            <li>Paste it above and save. Both phones get it.</li>
+          </ol>
+        </details>
       </section>
 
       <section className="card">

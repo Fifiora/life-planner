@@ -5,10 +5,10 @@ import { SearchResults } from './MapSearch'
 import { usePlaceSearch } from './usePlaceSearch'
 
 /** Put an existing place on the map: search for it (the name is already filled in), pick the right match, or tap the map yourself. */
-export function PinPlaceSheet({ place, home, onPin, onDrop, onArea }: { place: Place; home: LatLng | null; onPin: (f: Found) => void; onDrop: () => void; onArea: (area: Found) => void }) {
+export function PinPlaceSheet({ place, home, googleKey = null, onPin, onDrop, onArea }: { place: Place; home: LatLng | null; googleKey?: string | null; onPin: (f: Found) => void; onDrop: () => void; onArea: (area: Found) => void }) {
   const uid = useId()
   const [q, setQ] = useState(place.name)
-  const s = usePlaceSearch(home)
+  const s = usePlaceSearch(home, googleKey)
   const started = useRef(false)
 
   useEffect(() => {

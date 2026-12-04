@@ -7,10 +7,12 @@ export type PlaceValues = Omit<Place, 'id'>
 
 export function PlaceForm({
   initial,
+  googleKey = null,
   onSave,
   onDelete,
 }: {
   initial?: Partial<Place>
+  googleKey?: string | null
   onSave: (values: PlaceValues) => void
   onDelete?: () => void
 }) {
@@ -34,7 +36,7 @@ export function PlaceForm({
     setPinNote(null)
     try {
       // No guessing here: a wrong pin would be saved with the place. The map search box offers closest matches to choose from.
-      const hit = (await searchPlaces(name, { fuzzy: false })).hits[0]
+      const hit = (await searchPlaces(name, { fuzzy: false, googleKey })).hits[0]
       if (hit) { setPin({ lat: hit.lat, lng: hit.lng }); setPinNote(`Pinned: ${hit.label}`) } else setPinNote('Nothing found for that name. Try the town or add the state.')
     } catch (err) {
       setPinNote(err instanceof Error ? err.message : 'The map lookup is not available right now')

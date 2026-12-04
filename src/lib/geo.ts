@@ -99,6 +99,41 @@ export async function findPlace(query: string, fetcher: typeof fetch = fetch): P
   return (await findPlaces(query, 1, fetcher))[0] ?? null
 }
 
+/**
+ * Google Places (New) text search, used only when a Google key has been saved in Settings. The key lives in the household
+ * settings (never in the code) and should be restricted to this site's address in Google Cloud.
+ */
+export async function googleSearch(query: string, key: string, near?: LatLng | null, fetcher: typeof fetch = fetch, limit = 5): Promise<Found[]> {
+  const q = query.trim()
+  if (!q) return []
+  const body: Record<string, unknown> = { textQuery: q, maxResultCount: limit }
+  if (near) body.locationBias = { circle: { center: { latitude: near.lat, longitude: near.lng }, radius: 50000 } }
+  const signal = typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(10_000) : undefined
+  let res: Response
+  try {
+    res = await fetcher('https://places.googleapis.com/v1/places:searchText', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.location' },
+      body: JSON.stringify(body),
+      signal,
+    })
+  } catch {
+    throw new Error('Google search could not be reached.')
+  }
+  if (!res.ok) throw new Error('Google search did not accept the key. Check it in Settings.')
+  const data = (await res.json()) as { places?: { displayName?: { text?: string }; formattedAddress?: string; location?: { latitude?: number; longitude?: number } }[] }
+  const out: Found[] = []
+  for (const p of data.places ?? []) {
+    const lat = p.location?.latitude
+    const lng = p.location?.longitude
+    if (typeof lat !== 'number' || typeof lng !== 'number') continue
+    const name = p.displayName?.text ?? ''
+    const address = p.formattedAddress ?? ''
+    out.push({ lat, lng, label: name || address.split(',')[0], full: name && address ? `${name}, ${address}` : name || address })
+  }
+  return out
+}
+
 const US_STATES: Record<string, string> = {
   AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', FL: 'Florida', GA: 'Georgia',
   HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland',
@@ -138,17 +173,27 @@ function variantList(raw: string, fuzzy: boolean): { q: string; exact: boolean; 
   return out.filter((v) => !seen.has(v.q) && seen.add(v.q)).slice(0, 3)
 }
 
-export interface SearchResult { hits: Found[]; usedQuery: string; exact: boolean; /** The hits are the area named after the comma, not the place itself. */ area: boolean }
+export interface SearchResult { hits: Found[]; usedQuery: string; exact: boolean; /** The hits are the area named after the comma, not the place itself. */ area: boolean; via: 'google' | 'osm'; /** Set when a Google key is saved but Google could not answer, so OpenStreetMap was used. */ googleError?: string }
 
 /** Try the variants one after another and stop at the first that finds something. A lookup that fails stops everything. */
-export async function searchPlaces(query: string, opts: { near?: LatLng | null; fetcher?: typeof fetch; fuzzy?: boolean; onTry?: (q: string) => void } = {}): Promise<SearchResult> {
+export async function searchPlaces(query: string, opts: { near?: LatLng | null; fetcher?: typeof fetch; fuzzy?: boolean; googleKey?: string | null; /** Suggestions while typing: ask Google only, never OpenStreetMap (its policy forbids search-as-you-type). */ googleOnly?: boolean; onTry?: (q: string) => void } = {}): Promise<SearchResult> {
+  let googleError: string | undefined
+  if (opts.googleKey && query.trim()) {
+    try {
+      const hits = await googleSearch(query, opts.googleKey, opts.near, opts.fetcher ?? fetch)
+      if (hits.length > 0) return { hits, usedQuery: query.trim(), exact: true, area: false, via: 'google' }
+    } catch (err) {
+      googleError = err instanceof Error ? err.message : 'Google search is not available.'
+    }
+  }
+  if (opts.googleOnly) return { hits: [], usedQuery: query.trim(), exact: true, area: false, via: 'google', googleError }
   const variants = variantList(query, opts.fuzzy ?? true)
   for (let i = 0; i < variants.length; i++) {
     if (i > 0) opts.onTry?.(variants[i].q)
     const hits = await findPlaces(variants[i].q, 5, opts.fetcher ?? fetch, opts.near)
-    if (hits.length > 0) return { hits, usedQuery: variants[i].q, exact: variants[i].exact, area: !!variants[i].area }
+    if (hits.length > 0) return { hits, usedQuery: variants[i].q, exact: variants[i].exact, area: !!variants[i].area, via: 'osm', googleError }
   }
-  return { hits: [], usedQuery: variants[0]?.q ?? '', exact: true, area: false }
+  return { hits: [], usedQuery: variants[0]?.q ?? '', exact: true, area: false, via: 'osm', googleError }
 }
 
 /** A three-letter airport code is looked up as an airport; anything else as typed. */

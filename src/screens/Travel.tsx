@@ -60,6 +60,7 @@ export default function Travel() {
   const home: Home | null = settings.get('home_lat') && settings.get('home_lng') && Number.isFinite(hLat) && Number.isFinite(hLng) ? { lat: hLat, lng: hLng, label: settings.get('home_name') || 'Home' } : null
   const placesNow = useRef(places.rows)
   placesNow.current = places.rows
+  const googleKey = settings.get('google_places_key')?.trim() || null
   const allPins = placePins(places.rows, trips.rows)
   const unpinned = unpinnedPlaces(places.rows, trips.rows)
   const toLocate = unpinned.filter((u) => !isMiss(u.place.id, u.place.name))
@@ -145,12 +146,12 @@ export default function Travel() {
         if (!alive.current) return
         setLocateNote(`Locating ${i + 1} of ${batch.length}…`)
         const p = batch[i]
-        const r = await searchPlaces(p.name, { near: home, fuzzy: false })
+        const r = await searchPlaces(p.name, { near: home, fuzzy: false, googleKey })
         if (!alive.current) return
         const live = placesNow.current.find((x) => x.id === p.id)
         if (!live || (live.lat != null && live.lng != null)) continue // pinned meanwhile, for example from the other phone
         if (r.hits.length === 0) { recordMiss(p.id, p.name); missed++ }
-        else if (r.hits.length === 1) { await places.update(p.id, { lat: r.hits[0].lat, lng: r.hits[0].lng }); pinnedNames.push(`${p.name} (${r.hits[0].label})`) }
+        else if (r.hits.length === 1 || r.via === 'google') { await places.update(p.id, { lat: r.hits[0].lat, lng: r.hits[0].lng }); pinnedNames.push(`${p.name} (${r.hits[0].label})`) }
         else several++
       }
       setLocateNote([pinnedNames.length ? `Pinned ${pinnedNames.join('; ')}. Check they look right.` : null, several ? `${several} had several matches: use Find on map to choose.` : null, missed ? `${missed} could not be found: use Find on map to try another name or tap the map.` : null].filter(Boolean).join(' '))
@@ -229,6 +230,7 @@ export default function Travel() {
         </p>
         <MapSearch
           home={home}
+          googleKey={googleKey}
           onSelect={(f) => { setFound(f); if (f) flyTo(f) }}
           onSetHome={setHome}
           onAdd={addFromFound}
@@ -328,20 +330,21 @@ export default function Travel() {
         )}
       </Sheet>
       <Sheet open={adding} onClose={() => setAdding(false)} title="Add a place">
-        <PlaceForm onSave={async (v) => { await places.insert(v); setAdding(false) }} />
+        <PlaceForm googleKey={googleKey} onSave={async (v) => { await places.insert(v); setAdding(false) }} />
       </Sheet>
       <Sheet open={editing !== null} onClose={() => setEditing(null)} title="Edit place">
         {editing && (
           <PlaceForm
             key={editing.id}
             initial={editing}
+            googleKey={googleKey}
             onSave={async (v) => { await places.update(editing.id, v); setEditing(null) }}
             onDelete={async () => { await places.remove(editing.id); setEditing(null) }}
           />
         )}
       </Sheet>
       <Sheet open={pinning !== null} onClose={() => setPinning(null)} title={`Find ${pinning?.name ?? 'place'} on the map`}>
-        {pinning && <PinPlaceSheet key={pinning.id} place={pinning} home={home} onPin={(f) => pinFromSearch(pinning, f)} onDrop={() => startPick(pinning.name, pinning)} onArea={(area) => { flyTo(area, 11); startPick(pinning.name, pinning) }} />}
+        {pinning && <PinPlaceSheet key={pinning.id} place={pinning} home={home} googleKey={googleKey} onPin={(f) => pinFromSearch(pinning, f)} onDrop={() => startPick(pinning.name, pinning)} onArea={(area) => { flyTo(area, 11); startPick(pinning.name, pinning) }} />}
       </Sheet>
       <Sheet open={planning !== null} onClose={() => setPlanning(null)} title={`Plan ${planning?.name ?? 'trip'}`}>
         <label className="label" htmlFor="trip-month">Month</label>
