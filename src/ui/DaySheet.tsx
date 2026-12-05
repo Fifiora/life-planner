@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import type { RoutineData } from '../data/useRoutineData'
 import type { EventValues, useEvents } from '../data/useEvents'
 import { useTable } from '../data/useTable'
 import { eventOccurrences, routinesOn } from '../lib/calendar'
 import { to12h } from '../lib/format'
+import type { TravelEntry } from '../lib/tripDates'
 import type { CalEvent, NightOption, Routine } from '../types'
 import { EventForm } from './EventForm'
 import { Sheet } from './Sheet'
@@ -12,7 +14,7 @@ import { Icon } from './Icon'
 const longDate = (date: string) =>
   new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 
-export function DaySheet({ date, onClose, data, events }: { date: string; onClose: () => void; data: RoutineData; events: ReturnType<typeof useEvents> }) {
+export function DaySheet({ date, onClose, data, events, travel = [] }: { date: string; onClose: () => void; data: RoutineData; events: ReturnType<typeof useEvents>; /** Trips and flights on this day (read-only, they open in Travel). */ travel?: TravelEntry[] }) {
   const nights = useTable<NightOption>('night_options')
   const [mode, setMode] = useState<'view' | 'add' | CalEvent>('view')
   const { readOnly, today } = data
@@ -124,6 +126,20 @@ export function DaySheet({ date, onClose, data, events }: { date: string; onClos
                 </li>
               ))}
             </ul>
+          )}
+
+          {travel.length > 0 && (
+            <>
+              <div className="subheader">Travel</div>
+              <ul className="list">
+                {travel.map((t) => (
+                  <li key={`${t.kind}-${t.id}`} className="list-row">
+                    <span className="mdot" style={{ background: 'var(--travel)' }} />
+                    <Link className="grow" to={t.to}>{t.label}</Link>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
 
           {nightsIn.length > 0 && (

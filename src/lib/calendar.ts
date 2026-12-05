@@ -89,12 +89,13 @@ export function routinesOn(date: string, routines: Routine[], anchor: string, op
 export type Marker = Bucket | 'other' | 'night'
 
 /** Distinct colour dots for a day: routines due plus events. */
-export function dayMarkers(date: string, input: { routines: Routine[]; events: CalEvent[]; anchor: string; nights?: string[]; logs?: RoutineLog[]; memberId?: string }): Marker[] {
+export function dayMarkers(date: string, input: { routines: Routine[]; events: CalEvent[]; anchor: string; nights?: string[]; /** Days with a trip or flight. */ travelDays?: Set<string>; logs?: RoutineLog[]; memberId?: string }): Marker[] {
   const set = new Set<Marker>()
   const opts = input.logs && input.memberId ? { logs: input.logs, memberId: input.memberId } : undefined
   for (const r of routinesOn(date, input.routines, input.anchor, opts)) set.add(r.bucket)
   for (const e of input.events) if (eventOccurrences(e, date, date).length > 0) set.add(e.category)
   if (input.nights?.includes(date)) set.add('night')
+  if (input.travelDays?.has(date)) set.add('travel')
   return [...set]
 }
 

@@ -124,3 +124,41 @@ export function nextUp(trips: TripPlan[], places: Place[], flights: Flight[], to
   if (!top) return null
   return { kind: top.kind, id: top.id, headline: top.headline, detail: top.detail, to: top.to, needsDate: top.needsDate }
 }
+
+export interface TravelEntry {
+  kind: 'trip' | 'flight-out' | 'flight-back'
+  id: string
+  label: string
+  /** Where tapping it goes. */
+  to: string
+}
+
+/** Trips (every day of a dated trip) and flights (leaving and coming back) for each day inside [from, to]. Month-only trips are left out: they would fill the month. */
+export function travelByDate(from: string, to: string, trips: TripPlan[], places: Place[], flights: Flight[]): Map<string, TravelEntry[]> {
+  const out = new Map<string, TravelEntry[]>()
+  const add = (date: string, e: TravelEntry) => {
+    if (date < from || date > to) return
+    out.set(date, [...(out.get(date) ?? []), e])
+  }
+  for (const t of trips) {
+    const w = tripWindow(t)
+    if (!w.dated) continue
+    const name = places.find((p) => p.id === t.place_id)?.name
+    const entry: TravelEntry = { kind: 'trip', id: t.id, label: name ? `${name} trip` : 'Trip', to: `/travel/trip/${t.id}` }
+    for (let d = w.start < from ? from : w.start; d <= w.end && d <= to; d = addDays(d, 1)) add(d, entry)
+  }
+  for (const f of flights) {
+    if (isDate(f.depart_date)) add(f.depart_date, { kind: 'flight-out', id: f.id, label: `Flight to ${f.to_name}`, to: '/travel' })
+    if (isDate(f.depart_date) && isDate(f.return_date) && f.return_date >= f.depart_date) add(f.return_date, { kind: 'flight-back', id: f.id, label: `Flight to ${f.from_name}`, to: '/travel' })
+  }
+  return out
+}
+
+/** Planned trips in a month (YYYY-MM) that have no exact dates yet. */
+export function monthOnlyTrips(month: string, trips: TripPlan[], places: Place[]): { trip: TripPlan; name: string }[] {
+  return trips.flatMap((t) => {
+    const w = tripWindow(t)
+    const place = places.find((p) => p.id === t.place_id)
+    return !w.dated && w.month === month && t.status === 'planned' && place ? [{ trip: t, name: place.name }] : []
+  })
+}

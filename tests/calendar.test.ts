@@ -189,3 +189,11 @@ describe('a monthly weekday routine once it was done', () => {
     expect(dayCompletion('2026-11-10', [market], [log('2026-11-03')], 'a', anchor)).toEqual({ done: 0, total: 0 })
   })
 })
+
+describe('dayMarkers: travel', () => {
+  it('adds a travel dot on days with a trip or flight', () => {
+    const input = { routines: [], events: [], anchor: '2026-11-02', travelDays: new Set(['2027-01-16']) }
+    expect(dayMarkers('2027-01-16', input)).toEqual(['travel'])
+    expect(dayMarkers('2027-01-17', input)).toEqual([])
+  })
+})

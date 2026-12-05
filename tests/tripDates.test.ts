@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { isDriving, linkedFlights, nextUp, tripLabel, tripWindow } from '../src/lib/tripDates'
+import { isDriving, linkedFlights, monthOnlyTrips, nextUp, travelByDate, tripLabel, tripWindow } from '../src/lib/tripDates'
 import { addDays, todayCT } from '../src/lib/dates'
 import type { Flight, Place, TripPlan } from '../src/types'
 
@@ -111,5 +111,49 @@ describe('nextUp', () => {
     const today = todayCT(new Date('2026-11-04T04:30:00Z')) // still Nov 3 in Chicago
     expect(today).toBe('2026-11-03')
     expect(nextUp([trip({ start_date: '2026-11-05', planned_month: '2026-11' })], places, [], today)?.headline).toBe('Austin in 2 days')
+  })
+})
+
+describe('travelByDate', () => {
+  const t = (over: Partial<TripPlan> = {}): TripPlan => ({ id: 't1', place_id: 'p1', planned_month: '2027-01', status: 'planned', start_date: '2027-01-15', end_date: '2027-01-17', ...over })
+  it('puts a dated trip on each day of its span, with a link to its page', () => {
+    const m = travelByDate('2027-01-01', '2027-01-31', [t()], places, [])
+    expect([...m.keys()]).toEqual(['2027-01-15', '2027-01-16', '2027-01-17'])
+    expect(m.get('2027-01-16')).toEqual([{ kind: 'trip', id: 't1', label: 'Austin trip', to: '/travel/trip/t1' }])
+  })
+  it('only fills days inside the range, including a trip that crosses a month', () => {
+    const m = travelByDate('2027-01-30', '2027-02-05', [t({ start_date: '2027-01-31', end_date: '2027-02-02' }), t({ id: 't2', start_date: '2027-01-10', end_date: '2027-01-30' })], places, [])
+    expect([...m.keys()].sort()).toEqual(['2027-01-30', '2027-01-31', '2027-02-01', '2027-02-02'])
+    expect(m.get('2027-01-30')?.map((e) => e.id)).toEqual(['t2'])
+  })
+  it('leaves month-only trips and bad dates off the days', () => {
+    expect(travelByDate('2027-01-01', '2027-01-31', [t({ start_date: null, end_date: null }), t({ id: 't3', start_date: '2027-02-30' })], places, []).size).toBe(0)
+  })
+  it('puts a flight on its leaving day and its coming-back day', () => {
+    const f = flight({ depart_date: '2027-01-20', return_date: '2027-01-25', from_name: 'Houston', to_name: 'Denver' })
+    const m = travelByDate('2027-01-01', '2027-01-31', [], places, [f])
+    expect(m.get('2027-01-20')).toEqual([{ kind: 'flight-out', id: 'f1', label: 'Flight to Denver', to: '/travel' }])
+    expect(m.get('2027-01-25')).toEqual([{ kind: 'flight-back', id: 'f1', label: 'Flight to Houston', to: '/travel' }])
+  })
+  it('ignores a return date before the departure', () => {
+    const m = travelByDate('2027-01-01', '2027-01-31', [], places, [flight({ depart_date: '2027-01-20', return_date: '2027-01-10' })])
+    expect([...m.keys()]).toEqual(['2027-01-20'])
+  })
+  it('lists a trip and a flight that share a day', () => {
+    const m = travelByDate('2027-01-01', '2027-01-31', [t()], places, [flight({ depart_date: '2027-01-15' })])
+    expect(m.get('2027-01-15')?.map((e) => e.kind)).toEqual(['trip', 'flight-out'])
+  })
+})
+
+describe('monthOnlyTrips', () => {
+  it('lists planned trips in the month that have no exact dates', () => {
+    const rows = [
+      trip({ id: 'a', planned_month: '2027-01' }),
+      trip({ id: 'b', planned_month: '2027-01', start_date: '2027-01-15' }),
+      trip({ id: 'c', planned_month: '2027-02' }),
+      trip({ id: 'd', planned_month: '2027-01', status: 'done' }),
+      trip({ id: 'e', planned_month: '2027-01', place_id: 'gone' }),
+    ]
+    expect(monthOnlyTrips('2027-01', rows, places).map((r) => [r.trip.id, r.name])).toEqual([['a', 'Austin']])
   })
 })
