@@ -51,6 +51,7 @@ export default function Travel() {
   const [editingFlight, setEditingFlight] = useState<Flight | null>(null)
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<Place | null>(null)
+  const [removing, setRemoving] = useState<string | null>(null)
   const [planning, setPlanning] = useState<Place | null>(null)
   const [journaling, setJournaling] = useState<Place | null>(null)
   const [month, setMonth] = useState(monthKeyCT())
@@ -191,6 +192,15 @@ export default function Travel() {
     await trips.remove(t.id)
   }
 
+  /** Removing a place also removes its trips (with their packing and costs) and its journal photos. Flights stay: they are real bookings. */
+  async function removePlace(p: Place) {
+    for (const t of trips.rows.filter((x) => x.place_id === p.id)) await removeTrip(t)
+    await places.remove(p.id)
+    setRemoving(null)
+    setEditing(null)
+    void journalStore.list(p.id).then((keys) => Promise.all(keys.map((k) => journalStore.remove(k)))).catch(() => undefined)
+  }
+
   async function toggleTrip(t: TripPlan) {
     const done = t.status !== 'done'
     await trips.update(t.id, { status: done ? 'done' : 'planned' })
@@ -210,6 +220,14 @@ export default function Travel() {
       </span>
       {p.visited && <button type="button" className="btn btn-small" onClick={() => setJournaling(p)}>Journal</button>}
       <button type="button" className="btn btn-small" onClick={() => { setPlanning(p); setMonth(monthKeyCT()); setStartDate(''); setEndDate('') }}>Plan</button>
+      {removing === p.id ? (
+        <>
+          <button type="button" className="btn btn-small btn-danger" onClick={() => void removePlace(p)}>Yes, remove {p.name}</button>
+          <button type="button" className="btn btn-small" onClick={() => setRemoving(null)}>Keep</button>
+        </>
+      ) : (
+        <button type="button" className="icon-btn" aria-label={`Remove ${p.name}`} onClick={() => setRemoving(p.id)}>✕</button>
+      )}
     </li>
   )
 
@@ -349,7 +367,7 @@ export default function Travel() {
             initial={editing}
             googleKey={googleKey}
             onSave={async (v) => { await places.update(editing.id, v); setEditing(null) }}
-            onDelete={async () => { const id = editing.id; await places.remove(id); setEditing(null); void journalStore.list(id).then((keys) => Promise.all(keys.map((k) => journalStore.remove(k)))).catch(() => undefined) }}
+            onDelete={() => void removePlace(editing)}
           />
         )}
       </Sheet>
