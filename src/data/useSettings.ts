@@ -13,7 +13,8 @@ export function useSettings() {
   const set = async (key: string, value: string) => {
     const row = t.rows.find((r) => r.key === key)
     if (row) await t.update(row.id, { value })
-    else await t.insert({ key, value })
+    // One fixed id per key, so two phones that set the same new key at the same moment write the same row.
+    else await t.insert({ id: `setting-${key}`, key, value })
   }
   return { get, set, loading: t.loading }
 }

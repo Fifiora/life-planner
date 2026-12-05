@@ -5,6 +5,7 @@ import { useState, useSyncExternalStore } from 'react'
 import { useHousehold } from '../data/household'
 import { getAllRows, replaceMany } from '../data/tableStore'
 import { useSettings } from '../data/useSettings'
+import { FUEL_DEFAULTS } from '../lib/fuel'
 import { useTable } from '../data/useTable'
 import { DEFAULT_ANCHOR, todayCT } from '../lib/dates'
 import { createPinRecord, isPinRecord, isValidPin } from '../lib/pin'
@@ -46,6 +47,8 @@ export default function Settings() {
   const [accent, setAccentState] = useState<AccentId>(getAccent)
   const [lockAfter, setLockAfter] = useState(() => localStorage.getItem('lp.lockAfter') ?? '1')
   const [gkey, setGkey] = useState<string | null>(null)
+  const [mpg, setMpg] = useState<string | null>(null)
+  const [gas, setGas] = useState<string | null>(null)
   const [pin1, setPin1] = useState('')
   const [pin2, setPin2] = useState('')
   const [pinError, setPinError] = useState<string | null>(null)
@@ -178,6 +181,34 @@ export default function Settings() {
             <li>Paste it above and save. Both phones get it.</li>
           </ol>
         </details>
+      </section>
+
+      <section className="card">
+        <h2>Gas for trips</h2>
+        <p className="muted small">Used to estimate what each drive costs in gas, round trip. Until you set them it uses {FUEL_DEFAULTS.mpg} miles per gallon and ${FUEL_DEFAULTS.price.toFixed(2)} a gallon, which are only guesses.</p>
+        <div className="row2">
+          <div>
+            <label className="label" htmlFor="fuel-mpg">Car miles per gallon</label>
+            <input id="fuel-mpg" className="input" inputMode="decimal" value={mpg ?? settings.get('fuel_mpg') ?? ''} placeholder={String(FUEL_DEFAULTS.mpg)} onChange={(e) => setMpg(e.target.value)} />
+          </div>
+          <div>
+            <label className="label" htmlFor="fuel-price">Gas price per gallon ($)</label>
+            <input id="fuel-price" className="input" inputMode="decimal" value={gas ?? settings.get('fuel_price') ?? ''} placeholder={FUEL_DEFAULTS.price.toFixed(2)} onChange={(e) => setGas(e.target.value)} />
+          </div>
+        </div>
+        <div className="actions">
+          <button type="button" className="btn btn-primary" onClick={async () => {
+            const m = (mpg ?? settings.get('fuel_mpg') ?? '').trim()
+            const p = (gas ?? settings.get('fuel_price') ?? '').trim()
+            const ok = (v: string) => v === '' || (Number.isFinite(Number(v)) && Number(v) > 0)
+            if (!ok(m) || !ok(p)) return toast('Use numbers above zero, or leave a box empty for the default')
+            await settings.set('fuel_mpg', m)
+            await settings.set('fuel_price', p)
+            setMpg(null)
+            setGas(null)
+            toast('Gas settings saved')
+          }}>Save</button>
+        </div>
       </section>
 
       <section className="card">

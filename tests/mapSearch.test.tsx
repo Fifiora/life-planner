@@ -36,6 +36,19 @@ describe('map search and starting point', () => {
     expect(rows.find((r) => r.key === 'home_name')?.value).toBe('Houston, Harris County')
   })
 
+  it('keeps the road distance with the place so gas can be worked out from it', async () => {
+    localStorage.setItem('lp.data.settings', JSON.stringify([{ id: 'h1', key: 'home_lat', value: '29.7604' }, { id: 'h2', key: 'home_lng', value: '-95.3698' }, { id: 'h3', key: 'home_name', value: 'Houston, Harris County' }]))
+    vi.stubGlobal('fetch', answer([austin]))
+    renderScreen(<Travel />)
+    await screen.findByTestId('home-line')
+    await search('Austin')
+    const card = await screen.findByLabelText('Selected place')
+    await within(card).findByText(/162 mi by road/)
+    await userEvent.click(within(card).getByRole('button', { name: 'Add to wishlist' }))
+    await waitFor(() => expect(saved('places')).toHaveLength(1))
+    expect(saved('places')[0]).toMatchObject({ route_miles: 161.6, route_key: '29.760,-95.370|30.267,-97.743' })
+  })
+
   it('shows the distance from home for a found place and offers to keep it', async () => {
     localStorage.setItem('lp.data.settings', JSON.stringify([{ id: 'h1', key: 'home_lat', value: '29.7604' }, { id: 'h2', key: 'home_lng', value: '-95.3698' }, { id: 'h3', key: 'home_name', value: 'Houston, Harris County' }]))
     vi.stubGlobal('fetch', answer([austin]))

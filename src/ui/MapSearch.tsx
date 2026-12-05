@@ -46,7 +46,7 @@ export function MapSearch({
   dropped: { found: Found; n: number } | null
   onSelect: (f: Found | null) => void
   onSetHome: (f: Found) => void
-  onAdd: (f: Found, kind: 'wish' | 'been' | 'going', driveHours: number) => void
+  onAdd: (f: Found, kind: 'wish' | 'been' | 'going', driveHours: number, roadMiles?: number | null) => void
 }) {
   const uid = useId()
   const [q, setQ] = useState('')
@@ -96,7 +96,7 @@ export function MapSearch({
   const roadHours = route && typeof route === 'object' ? Math.round((route.minutes / 60) * 10) / 10 : null
 
   function add(f: Found, kind: 'wish' | 'been' | 'going') {
-    onAdd(f, kind, roadHours ?? (home ? estimateDriveHours(milesBetween(home, f)) : 0))
+    onAdd(f, kind, roadHours ?? (home ? estimateDriveHours(milesBetween(home, f)) : 0), route && typeof route === 'object' ? route.miles : null)
     setPicked(null)
     setQ('')
   }

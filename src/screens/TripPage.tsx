@@ -5,7 +5,10 @@ import { useTable } from '../data/useTable'
 import { duration, googleDirections } from '../lib/geo'
 import type { Place, TripPlan } from '../types'
 import { PageHead } from '../ui/PageHead'
+import { TripBudget } from '../ui/TripBudget'
 import { TripDates } from '../ui/TripDates'
+import { TripNotes } from '../ui/TripNotes'
+import { PackingList } from '../ui/PackingList'
 
 /** One trip, opened from the Trip plan list or the Today card. */
 export default function TripPage() {
@@ -32,7 +35,8 @@ export default function TripPage() {
   const hLat = Number(settings.get('home_lat'))
   const hLng = Number(settings.get('home_lng'))
   const hasHome = Boolean(settings.get('home_lat') && settings.get('home_lng')) && Number.isFinite(hLat) && Number.isFinite(hLng)
-  const directions = hasHome && place && place.lat != null && place.lng != null ? googleDirections({ lat: hLat, lng: hLng }, { lat: place.lat, lng: place.lng }) : null
+  const home = hasHome ? { lat: hLat, lng: hLng } : null
+  const directions = hasHome && place && place.lat != null && place.lng != null ? googleDirections(home as { lat: number; lng: number }, { lat: place.lat, lng: place.lng }) : null
 
   return (
     <div className="stack">
@@ -43,6 +47,9 @@ export default function TripPage() {
         <TripDates key={`${trip.start_date ?? ''}|${trip.end_date ?? ''}`} trip={trip} readOnly={readOnly} onSave={(patch) => trips.update(trip.id, patch)} />
         {directions && <p className="small"><a href={directions} target="_blank" rel="noreferrer">Directions in Google Maps</a></p>}
       </section>
+      <TripBudget trip={trip} place={place} home={home} onDrive={(drive) => trips.update(trip.id, { drive })} />
+      <PackingList tripId={trip.id} />
+      <TripNotes trip={trip} readOnly={readOnly} onSave={(patch) => trips.update(trip.id, patch)} />
     </div>
   )
 }

@@ -4,7 +4,7 @@ import { monthKeyCT, todayCT } from '../lib/dates'
 import { money, monthLabel } from '../lib/format'
 import { tripRhythm } from '../lib/trips'
 import { sortPlaces, tierFor } from '../lib/travel'
-import type { Flight, Place, TripPlan } from '../types'
+import type { Flight, Place, TripCost, TripItem, TripPlan } from '../types'
 import { EmptyState } from '../ui/EmptyState'
 import { PageHead } from '../ui/PageHead'
 import { PlaceForm } from '../ui/PlaceForm'
@@ -23,11 +23,14 @@ import { UnpinnedPlaces } from '../ui/UnpinnedPlaces'
 import { newId } from '../lib/ids'
 import { useSettings } from '../data/useSettings'
 import { isDate } from '../lib/calendar'
+import { fuelFor, fuelPrefs, routeKey } from '../lib/fuel'
 
 export default function Travel() {
   const places = useTable<Place>('places')
   const trips = useTable<TripPlan>('trip_plans')
   const flights = useTable<Flight>('flights')
+  const tripItems = useTable<TripItem>('trip_items')
+  const tripCosts = useTable<TripCost>('trip_costs')
   const settings = useSettings()
   const [found, setFound] = useState<Found | null>(null)
   const [focus, setFocus] = useState<{ lat: number; lng: number; n: number; zoom?: number } | null>(null)
@@ -66,6 +69,7 @@ export default function Travel() {
   const placesNow = useRef(places.rows)
   placesNow.current = places.rows
   const googleKey = settings.get('google_places_key')?.trim() || null
+  const prefs = fuelPrefs(settings.get)
   const allPins = placePins(places.rows, trips.rows)
   const unpinned = unpinnedPlaces(places.rows, trips.rows)
   const toLocate = unpinned.filter((u) => !isMiss(u.place.id, u.place.name))
@@ -168,11 +172,20 @@ export default function Travel() {
     }
   }
 
-  async function addFromFound(f: Found, kind: 'wish' | 'been' | 'going', driveHours: number) {
-    const place: Place = { id: newId(), name: f.label.split(',')[0], drive_hours: driveHours, rank: 99, visited: kind === 'been', visited_on: kind === 'been' ? todayCT() : null, notes: null, est_cost: null, lat: f.lat, lng: f.lng }
+  async function addFromFound(f: Found, kind: 'wish' | 'been' | 'going', driveHours: number, roadMiles?: number | null) {
+    const place: Place = { id: newId(), name: f.label.split(',')[0], drive_hours: driveHours, rank: 99, visited: kind === 'been', visited_on: kind === 'been' ? todayCT() : null, notes: null, est_cost: null, lat: f.lat, lng: f.lng, ...(home && roadMiles ? { route_miles: Math.round(roadMiles * 10) / 10, route_key: routeKey(home, f) } : {}) }
     await places.insert(place)
     setFound(null)
     if (kind === 'going') { setPlanning(place); setMonth(monthKeyCT()); setStartDate(''); setEndDate('') }
+  }
+
+  /** Removing a trip also removes its packing items and costs. */
+  async function removeTrip(t: TripPlan) {
+    await Promise.all([
+      ...tripItems.rows.filter((i) => i.trip_id === t.id).map((i) => tripItems.remove(i.id)),
+      ...tripCosts.rows.filter((c) => c.trip_id === t.id).map((c) => tripCosts.remove(c.id)),
+    ])
+    await trips.remove(t.id)
   }
 
   async function toggleTrip(t: TripPlan) {
@@ -188,7 +201,7 @@ export default function Travel() {
         <button type="button" className="plain-btn" onClick={() => setEditing(p)}>
           <strong style={{ textDecoration: p.visited ? 'line-through' : undefined }}>{p.name}</strong>
         </button>
-        <span className="muted small block-text">{p.drive_hours} h drive{p.est_cost ? ` · ~${money(p.est_cost)}` : ''}{home && p.lat != null && p.lng != null ? ` · ${miles(milesBetween(home, { lat: p.lat, lng: p.lng }))} from ${home.label.split(',')[0]}, flight about ${duration(flightMinutes(milesBetween(home, { lat: p.lat, lng: p.lng })))}` : ''}{p.visited ? ` · visited${p.visited_on ? ` ${monthLabel(p.visited_on.slice(0, 7))}` : ''}` : ''}</span>
+        <span className="muted small block-text">{p.drive_hours} h drive{p.est_cost ? ` · ~${money(p.est_cost)}` : ''}{home && p.lat != null && p.lng != null ? ` · ${miles(milesBetween(home, { lat: p.lat, lng: p.lng }))} from ${home.label.split(',')[0]}, flight about ${duration(flightMinutes(milesBetween(home, { lat: p.lat, lng: p.lng })))}` : ''}{(() => { const f = fuelFor(p, home, prefs); return f ? ` · ~${money(f.cost)} gas round trip` : '' })()}{p.visited ? ` · visited${p.visited_on ? ` ${monthLabel(p.visited_on.slice(0, 7))}` : ''}` : ''}</span>
         {p.notes && <span className="muted small block-text">{p.notes}</span>}
         {(p.lat == null || p.lng == null) && <span className="muted small block-text">Not on the map yet · <button type="button" className="plain-btn small" onClick={() => setPinning(p)}>Find on map</button></span>}
       </span>
@@ -287,7 +300,7 @@ export default function Travel() {
 
       <section className="card">
         <div className="card-head"><div className="card-title"><span className="accent-bar" style={{ background: 'var(--travel)' }} /><h2>Trip plan</h2></div></div>
-        <TripTimeline trips={trips.rows} places={places.rows} onToggleDone={toggleTrip} onRemove={(t) => trips.remove(t.id)} onShow={(p) => { const kind = allPins.find((x) => x.id === p.id)?.kind; if (kind) setShow((v) => ({ ...v, [kind]: true })); if (p.lat != null && p.lng != null) flyTo({ lat: p.lat, lng: p.lng }); scrollToMap() }} onLocate={setPinning} />
+        <TripTimeline trips={trips.rows} places={places.rows} onToggleDone={toggleTrip} onRemove={removeTrip} onShow={(p) => { const kind = allPins.find((x) => x.id === p.id)?.kind; if (kind) setShow((v) => ({ ...v, [kind]: true })); if (p.lat != null && p.lng != null) flyTo({ lat: p.lat, lng: p.lng }); scrollToMap() }} onLocate={setPinning} />
       </section>
 
       <section className="card">
