@@ -17,7 +17,7 @@ export interface SyncDeps {
   isReadOnly: () => boolean
 }
 
-const SYNC_KEYS = ['code', 'meta', 'cursor', 'dirty', 'clock', 'device'].map((k) => `lp.sync.${k}`)
+const SYNC_KEYS = ['code', 'meta', 'cursor', 'dirty', 'clock', 'device', 'tables'].map((k) => `lp.sync.${k}`)
 const DEBOUNCE_MS = 1000
 const POLL_MS = 20_000
 const BACKOFF_START_MS = 10_000
