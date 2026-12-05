@@ -110,7 +110,6 @@ export function MapSearch({
         <input id={`${uid}-q`} className="input grow" placeholder="Search a city, address or landmark" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} />
         <button type="submit" className="btn btn-primary" disabled={s.status === 'busy'}>{s.status === 'busy' ? 'Searching…' : 'Search'}</button>
       </form>
-      {!googleKey && <p className="muted small">Search uses free OpenStreetMap data and suggests places as you type. For Google Maps results, add a Google key in <a href="#/settings">Settings</a>.</p>}
       <SearchResults s={s} home={home} onPick={pick} onArea={(f, typed) => { s.reset(); onArea(f, typed.split(',')[0].trim()) }} />
       {s.status === 'empty' && <button type="button" className="btn btn-small" onClick={() => { onDropPin(s.typed); s.reset() }}>Drop a pin on the map</button>}
       {picked && (

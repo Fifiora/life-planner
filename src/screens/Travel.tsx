@@ -19,6 +19,7 @@ import { KIND_LABEL, placePins, unpinnedPlaces, type PinKind } from '../lib/mapP
 import { isMiss, recordMiss } from '../lib/geoMisses'
 import { PinPlaceSheet } from '../ui/PinPlaceSheet'
 import { HomePicker } from '../ui/HomePicker'
+import { UnpinnedPlaces } from '../ui/UnpinnedPlaces'
 import { newId } from '../lib/ids'
 import { useSettings } from '../data/useSettings'
 
@@ -246,19 +247,7 @@ export default function Travel() {
           <span className="legend-chip static"><span className="map-pin home"><i /></span>Starting point</span>
           <span className="legend-chip static"><span className="map-dash" />Flight</span>
         </div>
-        {unpinned.length > 0 && (
-          <div className="unpinned" role="group" aria-label="Places not on the map yet">
-            <p className="small">{unpinned.length === 1 ? "1 place isn't on the map yet." : `${unpinned.length} places aren't on the map yet.`}{locateNote ? ` ${locateNote}` : ''}</p>
-            <div className="unpinned-chips">
-              {unpinned.map(({ place, kind }) => (
-                <button key={place.id} type="button" className="legend-chip" onClick={() => setPinning(place)}>
-                  <span className={`map-pin ${kind}`}><i /></span>{place.name} · {KIND_LABEL[kind]}{isMiss(place.id, place.name) ? ' · not found' : ''} · Find on map
-                </button>
-              ))}
-            </div>
-            {toLocate.length > 1 && <div><button type="button" className="btn btn-small" disabled={locating} onClick={locateAll}>{locating ? 'Locating…' : `Locate them (${toLocate.length})`}</button></div>}
-          </div>
-        )}
+        <UnpinnedPlaces items={unpinned} missed={(p) => isMiss(p.id, p.name)} note={locateNote} locating={locating} canLocateAll={toLocate.length > 1} locateCount={toLocate.length} onFind={setPinning} onLocateAll={locateAll} />
         {picking && (
           <div className="pick-banner" role="status">
             <span>Tap where {picking.label} is on the map.</span>
@@ -268,7 +257,9 @@ export default function Travel() {
         <div ref={mapRef}>
           <TravelMap pins={pins} arcs={arcs} focus={focus} picking={picking !== null} onPick={onMapPick} />
         </div>
-        <p className="muted small">Drag to move, use + and − to zoom. Places show once they are pinned; flights show once both ends are pinned.</p>
+        <p className="muted small">
+          Drag to move, use + and − to zoom. {googleKey ? 'Search uses Google Maps.' : <>Search uses free OpenStreetMap data and suggests places as you type; add a Google key in <a href="#/settings">Settings</a> for Google Maps results.</>}
+        </p>
       </section>
 
       <section className="card">

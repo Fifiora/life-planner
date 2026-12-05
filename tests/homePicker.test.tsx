@@ -87,4 +87,20 @@ describe('setting the starting point', () => {
     expect(screen.getByRole('button', { name: 'Change' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Type a city' })).toBeNull()
   })
+
+  it('keeps the card quiet once set: just the line and Change, with the tools tucked away', async () => {
+    localStorage.setItem('lp.data.settings', JSON.stringify([
+      { id: 'a', key: 'home_name', value: 'Houston, Texas' }, { id: 'b', key: 'home_lat', value: '29.76' }, { id: 'c', key: 'home_lng', value: '-95.37' },
+    ]))
+    vi.stubGlobal('fetch', stub([]))
+    renderScreen(<Travel />)
+    expect(await screen.findByTestId('home-line')).toHaveTextContent('Starting point: Houston, Texas')
+    expect(screen.queryByRole('button', { name: 'Use my location' })).toBeNull()
+    expect(screen.queryByLabelText('Starting city')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Change' }))
+    expect(screen.getByRole('button', { name: 'Use my location' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Starting city')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.queryByRole('button', { name: 'Use my location' })).toBeNull()
+  })
 })

@@ -7,7 +7,10 @@ import { usePlaceSearch } from './usePlaceSearch'
 
 const round = (n: number) => Math.round(n * 1000) / 1000 // about 100 m: enough for drive times, and not a street address
 
-/** The starting point in two taps: use where you are now, or type a city and click it. */
+/**
+ * The starting point. It is set once, so when it is set this is a single quiet line with Change; when it is not, two clear
+ * choices: use where you are now, or type a city and click it.
+ */
 export function HomePicker({ home, googleKey = null, onSet }: { home: Home | null; googleKey?: string | null; onSet: (f: Found) => void | Promise<void> }) {
   const uid = useId()
   const [open, setOpen] = useState(false)
@@ -63,12 +66,21 @@ export function HomePicker({ home, googleKey = null, onSet }: { home: Home | nul
   return (
     <div className="home-picker">
       <p className="small" data-testid="home-line">
-        {home ? <>Starting point: <strong>{home.label}</strong>. Distances are measured from here.</> : <span className="muted">No starting point yet. Set it once and every place shows its drive and flight time.</span>}
+        {home ? (
+          <>
+            Starting point: <strong>{home.label}</strong>{' · '}
+            <button type="button" className="plain-btn small" aria-expanded={open} onClick={() => { setOpen((o) => !o); setNote(null) }}>{open ? 'Done' : 'Change'}</button>
+          </>
+        ) : (
+          <span className="muted">No starting point yet. Set it once and every place shows its drive and flight time.</span>
+        )}
       </p>
-      <div className="actions" style={{ marginTop: 0 }}>
-        <button type="button" className="btn btn-small" disabled={locating} onClick={useMyLocation}>{locating ? 'Finding you…' : 'Use my location'}</button>
-        <button type="button" className="btn btn-small" aria-expanded={open} onClick={() => { setOpen((o) => !o); setNote(null) }}>{home ? 'Change' : 'Type a city'}</button>
-      </div>
+      {(!home || open) && (
+        <div className="actions" style={{ marginTop: 0 }}>
+          <button type="button" className="btn btn-small" disabled={locating} onClick={useMyLocation}>{locating ? 'Finding you…' : 'Use my location'}</button>
+          {!home && <button type="button" className="btn btn-small" aria-expanded={open} onClick={() => { setOpen((o) => !o); setNote(null) }}>Type a city</button>}
+        </div>
+      )}
       {note && <p className="muted small" role="status">{note}</p>}
       {open && (
         <div className="stack">
