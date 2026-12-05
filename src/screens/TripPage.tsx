@@ -9,6 +9,7 @@ import { TripBudget } from '../ui/TripBudget'
 import { TripDates } from '../ui/TripDates'
 import { TripNotes } from '../ui/TripNotes'
 import { PackingList } from '../ui/PackingList'
+import { PlaceJournal } from '../ui/PlaceJournal'
 
 /** One trip, opened from the Trip plan list or the Today card. */
 export default function TripPage() {
@@ -50,6 +51,12 @@ export default function TripPage() {
       <TripBudget trip={trip} place={place} home={home} onDrive={(drive) => trips.update(trip.id, { drive })} />
       <PackingList tripId={trip.id} />
       <TripNotes trip={trip} readOnly={readOnly} onSave={(patch) => trips.update(trip.id, patch)} />
+      {trip.status === 'done' && place && (
+        <section className="card">
+          <div className="card-head"><div className="card-title"><span className="accent-bar" style={{ background: 'var(--travel)' }} /><h2>Journal</h2></div></div>
+          <PlaceJournal place={place} />
+        </section>
+      )}
     </div>
   )
 }

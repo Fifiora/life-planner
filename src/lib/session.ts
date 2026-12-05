@@ -1,3 +1,4 @@
+import { PHOTO_DBS } from './receipts'
 /** Reload the page (a separate function so tests can replace it). */
 export const reloadApp = () => window.location.reload()
 
@@ -9,8 +10,16 @@ export function logOut(local: Storage = localStorage, session: Storage = session
 }
 
 /** Remove everything the planner saved on this phone (and nothing else). */
-export function eraseThisPhone(local: Storage = localStorage, session: Storage = sessionStorage): void {
+export function eraseThisPhone(local: Storage = localStorage, session: Storage = sessionStorage, idb: Pick<IDBFactory, 'deleteDatabase'> | undefined = typeof indexedDB === 'undefined' ? undefined : indexedDB): void {
   for (const store of [local, session]) {
     for (const key of Object.keys(store)) if (key.startsWith('lp.')) store.removeItem(key)
+  }
+  // Receipt and journal photos live in their own databases on this phone.
+  for (const name of PHOTO_DBS) {
+    try {
+      idb?.deleteDatabase(name)
+    } catch {
+      /* nothing more can be done */
+    }
   }
 }

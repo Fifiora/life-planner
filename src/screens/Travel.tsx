@@ -18,6 +18,8 @@ import { distanceKm, duration, flightMinutes, miles, milesBetween, searchPlaces,
 import { KIND_LABEL, placePins, unpinnedPlaces, type PinKind } from '../lib/mapPins'
 import { isMiss, recordMiss } from '../lib/geoMisses'
 import { PinPlaceSheet } from '../ui/PinPlaceSheet'
+import { PlaceJournal } from '../ui/PlaceJournal'
+import { journalStore } from '../lib/receipts'
 import { HomePicker } from '../ui/HomePicker'
 import { UnpinnedPlaces } from '../ui/UnpinnedPlaces'
 import { newId } from '../lib/ids'
@@ -50,6 +52,7 @@ export default function Travel() {
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<Place | null>(null)
   const [planning, setPlanning] = useState<Place | null>(null)
+  const [journaling, setJournaling] = useState<Place | null>(null)
   const [month, setMonth] = useState(monthKeyCT())
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
@@ -205,6 +208,7 @@ export default function Travel() {
         {p.notes && <span className="muted small block-text">{p.notes}</span>}
         {(p.lat == null || p.lng == null) && <span className="muted small block-text">Not on the map yet · <button type="button" className="plain-btn small" onClick={() => setPinning(p)}>Find on map</button></span>}
       </span>
+      {p.visited && <button type="button" className="btn btn-small" onClick={() => setJournaling(p)}>Journal</button>}
       <button type="button" className="btn btn-small" onClick={() => { setPlanning(p); setMonth(monthKeyCT()); setStartDate(''); setEndDate('') }}>Plan</button>
     </li>
   )
@@ -345,9 +349,12 @@ export default function Travel() {
             initial={editing}
             googleKey={googleKey}
             onSave={async (v) => { await places.update(editing.id, v); setEditing(null) }}
-            onDelete={async () => { await places.remove(editing.id); setEditing(null) }}
+            onDelete={async () => { const id = editing.id; await places.remove(id); setEditing(null); void journalStore.list(id).then((keys) => Promise.all(keys.map((k) => journalStore.remove(k)))).catch(() => undefined) }}
           />
         )}
+      </Sheet>
+      <Sheet open={journaling !== null} onClose={() => setJournaling(null)} title={`Journal: ${journaling?.name ?? 'place'}`}>
+        {journaling && <PlaceJournal key={journaling.id} place={places.rows.find((p) => p.id === journaling.id) ?? journaling} />}
       </Sheet>
       <Sheet open={pinning !== null} onClose={() => setPinning(null)} title={`Find ${pinning?.name ?? 'place'} on the map`}>
         {pinning && <PinPlaceSheet key={pinning.id} place={pinning} home={home} googleKey={googleKey} onPin={(f) => pinFromSearch(pinning, f)} onDrop={() => startPick(pinning.name, pinning)} onArea={(area) => { flyTo(area, 11); startPick(pinning.name, pinning) }} />}

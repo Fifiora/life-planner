@@ -5,62 +5,77 @@ export interface ReceiptStore {
   remove(id: string): Promise<void>
 }
 
-const DB_NAME = 'lp-receipts'
+export const RECEIPT_DB = 'lp-receipts'
+export const JOURNAL_DB = 'lp-journal'
+/** Every photo database this app makes, so "erase this phone" can remove them all. */
+export const PHOTO_DBS = [RECEIPT_DB, JOURNAL_DB] as const
 const STORE = 'photos'
 
-function memoryStore(): ReceiptStore {
+/** A receipt store plus listing by key prefix (the journal keeps photos under `placeId/photoId`). */
+export interface PhotoStore extends ReceiptStore {
+  /** Keys that start with `prefix/`, in order. */
+  list(prefix: string): Promise<string[]>
+}
+
+function memoryStore(): PhotoStore {
   const photos = new Map<string, Blob>()
   return {
     put: async (id, blob) => void photos.set(id, blob),
     get: async (id) => photos.get(id) ?? null,
     remove: async (id) => void photos.delete(id),
+    list: async (prefix) => [...photos.keys()].filter((k) => k.startsWith(`${prefix}/`)).sort(),
   }
 }
 
-let opened: Promise<IDBDatabase> | null = null
-
-function open(): Promise<IDBDatabase> {
-  opened ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1)
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE)
-    req.onsuccess = () => resolve(req.result)
-    req.onerror = () => reject(req.error ?? new Error('The photo storage could not be opened.'))
-  }).catch((err) => {
-    opened = null
-    throw err
-  })
-  return opened
-}
-
-/** Resolves only once the transaction has really been saved (a full phone aborts it after the request "succeeds"). */
-function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  return open().then(
-    (db) =>
-      new Promise<T>((resolve, reject) => {
-        const tx = db.transaction(STORE, mode)
-        let result: T
-        const req = work(tx.objectStore(STORE))
-        req.onsuccess = () => {
-          result = req.result
-        }
-        tx.oncomplete = () => resolve(result)
-        tx.onabort = () => reject(tx.error ?? new Error('The photo could not be saved (is the phone full?).'))
-        tx.onerror = () => reject(tx.error ?? new Error('The photo could not be saved.'))
-      }),
-  )
-}
-
 /** IndexedDB when the browser has it, otherwise photos are kept only until the page closes. */
-export function createReceiptStore(): ReceiptStore {
+export function createPhotoStore(dbName: string): PhotoStore {
   if (typeof indexedDB === 'undefined') return memoryStore()
+  let opened: Promise<IDBDatabase> | null = null
+
+  function open(): Promise<IDBDatabase> {
+    opened ??= new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open(dbName, 1)
+      req.onupgradeneeded = () => req.result.createObjectStore(STORE)
+      req.onsuccess = () => resolve(req.result)
+      req.onerror = () => reject(req.error ?? new Error('The photo storage could not be opened.'))
+    }).catch((err) => {
+      opened = null
+      throw err
+    })
+    return opened
+  }
+
+  /** Resolves only once the transaction has really been saved (a full phone aborts it after the request "succeeds"). */
+  function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+    return open().then(
+      (db) =>
+        new Promise<T>((resolve, reject) => {
+          const tx = db.transaction(STORE, mode)
+          let result: T
+          const req = work(tx.objectStore(STORE))
+          req.onsuccess = () => {
+            result = req.result
+          }
+          tx.oncomplete = () => resolve(result)
+          tx.onabort = () => reject(tx.error ?? new Error('The photo could not be saved (is the phone full?).'))
+          tx.onerror = () => reject(tx.error ?? new Error('The photo could not be saved.'))
+        }),
+    )
+  }
+
   return {
     put: async (id, blob) => void (await run('readwrite', (s) => s.put(blob, id))),
     get: async (id) => ((await run('readonly', (s) => s.get(id))) as Blob | undefined) ?? null,
     remove: async (id) => void (await run('readwrite', (s) => s.delete(id))),
+    list: async (prefix) => (await run('readonly', (s) => s.getAllKeys(IDBKeyRange.bound(`${prefix}/`, `${prefix}/\uffff`)))).map(String),
   }
 }
 
+export const createReceiptStore = (): PhotoStore => createPhotoStore(RECEIPT_DB)
 export const receiptStore: ReceiptStore = createReceiptStore()
+
+/** Photos for visited places. They stay on the phone that took them: they are not synced, backed up or in shared copies. */
+export const journalStore: PhotoStore = createPhotoStore(JOURNAL_DB)
 
 /** After expenses were replaced (a restore), forget the photos whose expense no longer exists. */
 export async function removeOrphanPhotos(before: Record<string, unknown>[], after: Record<string, unknown>[], store: ReceiptStore = receiptStore): Promise<void> {
