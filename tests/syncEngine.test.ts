@@ -584,3 +584,22 @@ describe('SyncEngine: joining with a check before anything is replaced', () => {
     expect(b.local.rows('bills')).toEqual([])
   })
 })
+
+describe('SyncEngine: a release that adds a list', () => {
+  it('pulls everything again once when the list of tables changed, then not again', async () => {
+    const code = generateCode()
+    const backend = new FakeBackend()
+    const first = await phone(code, backend)
+    first.engine.stop()
+    first.kv.set('lp.sync.cursor', '42')
+    first.kv.set('lp.sync.tables', 'members,old_list')
+    const second = await phone(code, backend, { kv: first.kv, local: first.local })
+    expect(second.kv.get('lp.sync.cursor')).toBe('0')
+    expect(second.kv.get('lp.sync.tables')).toBe(TABLES.join(','))
+    second.engine.stop()
+    second.kv.set('lp.sync.cursor', '9')
+    const third = await phone(code, backend, { kv: second.kv, local: second.local })
+    expect(third.kv.get('lp.sync.cursor')).toBe('9')
+    third.engine.stop()
+  })
+})

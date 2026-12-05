@@ -13,6 +13,8 @@ export const TABLES = [
   'places',
   'trip_plans',
   'flights',
+  'trip_items',
+  'trip_costs',
   'income',
   'bills',
   'settings',

@@ -67,7 +67,7 @@ const MAX_PUSH_BYTES = 900_000 // the server refuses a push larger than about 1.
 const MAX_ID = 80
 const MAX_TABLE = 40
 const MAX_AHEAD = 30 * 24 * 3600 * 1000 * 1000 // a remote change time more than 30 days ahead of this phone's clock is not believed
-const KEYS = { meta: 'lp.sync.meta', cursor: 'lp.sync.cursor', dirty: 'lp.sync.dirty', clock: 'lp.sync.clock', device: 'lp.sync.device' }
+const KEYS = { meta: 'lp.sync.meta', cursor: 'lp.sync.cursor', dirty: 'lp.sync.dirty', clock: 'lp.sync.clock', device: 'lp.sync.device', tables: 'lp.sync.tables' }
 const KNOWN_TABLES: readonly string[] = TABLES
 
 /** A short fingerprint of a row's JSON (FNV-1a), enough to tell "changed" from "not changed". */
@@ -135,6 +135,18 @@ export class SyncEngine {
     for (const [table, ids] of Object.entries(readJson<Record<string, string[]>>(opts.kv, KEYS.dirty, {}))) this.dirty.set(table, new Set(ids))
     this.clock = Number(opts.kv.get(KEYS.clock)) || 0
     this.cursor = Number(opts.kv.get(KEYS.cursor)) || 0
+    // A release that adds a list: rows of the new list that arrived while this phone was on the old
+    // release were skipped but the cursor moved past them. Pull everything again once (safe: newer local rows win).
+    const listKey = TABLES.join(',')
+    if (opts.kv.get(KEYS.tables) !== listKey) {
+      if (this.cursor !== 0) this.cursor = 0
+      try {
+        opts.kv.set(KEYS.cursor, '0')
+        opts.kv.set(KEYS.tables, listKey)
+      } catch {
+        /* reported when the notes are saved */
+      }
+    }
     const saved = opts.kv.get(KEYS.device)
     this.device = opts.device ?? (saved !== null ? Number(saved) : Math.floor(Math.random() * 1000))
     if (saved === null || opts.device !== undefined) {

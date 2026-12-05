@@ -29,6 +29,7 @@ import { QuickAdd } from '../ui/QuickAdd'
 import { StarterPlanLoader } from '../ui/StarterPlanLoader'
 import { Sheet } from '../ui/Sheet'
 import { UpNext } from '../ui/UpNext'
+import { TripCountdown } from '../ui/TripCountdown'
 import { TickTrend } from '../ui/TickTrend'
 import { WeekStrip } from '../ui/WeekStrip'
 
@@ -150,6 +151,7 @@ export default function Today() {
         )}
         </div>
         <div className="today-col today-side">
+          <TripCountdown today={data.today} />
           <UpNext today={data.today} events={events.events} />
           <TickTrend logs={data.logs} today={data.today} members={members} meId={me.id} />
           <ReportCard today={data.today} />

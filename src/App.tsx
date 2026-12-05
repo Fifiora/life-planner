@@ -13,6 +13,7 @@ import Settings from './screens/Settings'
 import Study from './screens/Study'
 import Today from './screens/Today'
 import Travel from './screens/Travel'
+import TripPage from './screens/TripPage'
 import { ErrorBoundary } from './ui/ErrorBoundary'
 import { PinGate } from './ui/PinGate'
 import { TabBar } from './ui/TabBar'
@@ -44,6 +45,7 @@ function Shell({ boot }: { boot: BootResult }) {
           <Route path="/health" element={<Health />} />
           <Route path="/study" element={<Study />} />
           <Route path="/travel" element={<Travel />} />
+          <Route path="/travel/trip/:id" element={<TripPage />} />
           <Route path="/food" element={<Food />} />
           <Route path="/finance" element={<Finance />} />
           <Route path="/report" element={<Report />} />

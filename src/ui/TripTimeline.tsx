@@ -1,4 +1,5 @@
-import { monthLabel } from '../lib/format'
+import { Link } from 'react-router-dom'
+import { tripLabel, tripWindow } from '../lib/tripDates'
 import type { Place, TripPlan } from '../types'
 import { EmptyState } from './EmptyState'
 import { Icon } from './Icon'
@@ -23,7 +24,8 @@ export function TripTimeline({
   if (trips.length === 0) {
     return <EmptyState icon={<Icon name="map" size="xl" />} title="No trips planned" description="Pick a place below and give it a month." />
   }
-  const sorted = [...trips].sort((a, b) => a.planned_month.localeCompare(b.planned_month))
+  const key = (t: TripPlan) => { const w = tripWindow(t); return w.dated ? w.start : w.month }
+  const sorted = [...trips].sort((a, b) => key(a).localeCompare(key(b)))
   return (
     <ul className="list">
       {sorted.map((t) => {
@@ -39,8 +41,8 @@ export function TripTimeline({
               onClick={() => onToggleDone(t)}
             >{done ? '✓' : ''}</button>
             <span className="grow">
-              <strong>{place?.name ?? 'Unknown place'}</strong>
-              <span className="muted small block-text">{monthLabel(t.planned_month)}</span>
+              <Link to={`/travel/trip/${t.id}`}><strong>{place?.name ?? 'Unknown place'}</strong></Link>
+              <span className="muted small block-text">{tripLabel(t)}</span>
               {place && place.lat != null && place.lng != null && onShow && <button type="button" className="plain-btn small" onClick={() => onShow(place)}>Show on map</button>}
               {place && (place.lat == null || place.lng == null) && onLocate && (
                 <span className="muted small block-text">Not on the map yet · <button type="button" className="plain-btn small" onClick={() => onLocate(place)}>Find on map</button></span>

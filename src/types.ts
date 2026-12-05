@@ -63,6 +63,11 @@ export interface Place {
   lat?: number | null
   lng?: number | null
   visited_on?: string | null
+  /** One-way road miles from the saved route, with the start and pin it was measured between. */
+  route_miles?: number | null
+  route_key?: string | null
+  /** A note about the visit (kept apart from the wishlist note). */
+  journal?: string | null
 }
 
 export interface TripPlan {
@@ -70,6 +75,31 @@ export interface TripPlan {
   place_id: string
   planned_month: string
   status: 'planned' | 'done'
+  /** Optional exact dates (YYYY-MM-DD). When a start date is set, planned_month is its month. */
+  start_date?: string | null
+  end_date?: string | null
+  stay?: string | null
+  notes?: string | null
+  /** null or missing = decide from the flights: driving unless a flight is logged for the trip. */
+  drive?: boolean | null
+}
+
+/** One packing item on a trip, one row each so two phones rarely clash. */
+export interface TripItem {
+  id: string
+  trip_id: string
+  text: string
+  done: boolean
+  added_by: string
+}
+
+/** An extra cost on a trip (hotel, food, tickets). */
+export interface TripCost {
+  id: string
+  trip_id: string
+  label: string
+  amount: number
+  added_by: string
 }
 
 export interface NightOption {

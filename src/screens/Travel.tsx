@@ -22,6 +22,7 @@ import { HomePicker } from '../ui/HomePicker'
 import { UnpinnedPlaces } from '../ui/UnpinnedPlaces'
 import { newId } from '../lib/ids'
 import { useSettings } from '../data/useSettings'
+import { isDate } from '../lib/calendar'
 
 export default function Travel() {
   const places = useTable<Place>('places')
@@ -47,6 +48,8 @@ export default function Travel() {
   const [editing, setEditing] = useState<Place | null>(null)
   const [planning, setPlanning] = useState<Place | null>(null)
   const [month, setMonth] = useState(monthKeyCT())
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
 
   const sorted = sortPlaces(places.rows)
   const rhythm = tripRhythm(trips.rows, places.rows, todayCT())
@@ -169,7 +172,7 @@ export default function Travel() {
     const place: Place = { id: newId(), name: f.label.split(',')[0], drive_hours: driveHours, rank: 99, visited: kind === 'been', visited_on: kind === 'been' ? todayCT() : null, notes: null, est_cost: null, lat: f.lat, lng: f.lng }
     await places.insert(place)
     setFound(null)
-    if (kind === 'going') { setPlanning(place); setMonth(monthKeyCT()) }
+    if (kind === 'going') { setPlanning(place); setMonth(monthKeyCT()); setStartDate(''); setEndDate('') }
   }
 
   async function toggleTrip(t: TripPlan) {
@@ -189,7 +192,7 @@ export default function Travel() {
         {p.notes && <span className="muted small block-text">{p.notes}</span>}
         {(p.lat == null || p.lng == null) && <span className="muted small block-text">Not on the map yet · <button type="button" className="plain-btn small" onClick={() => setPinning(p)}>Find on map</button></span>}
       </span>
-      <button type="button" className="btn btn-small" onClick={() => { setPlanning(p); setMonth(monthKeyCT()) }}>Plan</button>
+      <button type="button" className="btn btn-small" onClick={() => { setPlanning(p); setMonth(monthKeyCT()); setStartDate(''); setEndDate('') }}>Plan</button>
     </li>
   )
 
@@ -338,14 +341,28 @@ export default function Travel() {
       </Sheet>
       <Sheet open={planning !== null} onClose={() => setPlanning(null)} title={`Plan ${planning?.name ?? 'trip'}`}>
         <label className="label" htmlFor="trip-month">Month</label>
-        <input id="trip-month" className="input" type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
+        <input id="trip-month" className="input" type="month" value={startDate && isDate(startDate) ? startDate.slice(0, 7) : month} disabled={isDate(startDate)} onChange={(e) => setMonth(e.target.value)} />
+        <label className="label" htmlFor="plan-start">Start date (optional)</label>
+        <input id="plan-start" className="input" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+        <label className="label" htmlFor="plan-end">End date (optional)</label>
+        <input id="plan-end" className="input" type="date" value={endDate} min={startDate || undefined} onChange={(e) => setEndDate(e.target.value)} />
+        {endDate && !startDate && <p className="error small">Add a start date, or clear the end date.</p>}
+        {endDate && startDate && endDate < startDate && <p className="error small">The end date can't be before the start date.</p>}
         <div className="actions">
           <button
             type="button"
             className="btn btn-primary"
-            disabled={!month}
+            disabled={!month || (Boolean(endDate) && (!startDate || endDate < startDate))}
             onClick={async () => {
-              if (planning && month) await trips.insert({ place_id: planning.id, planned_month: month, status: 'planned' })
+              if (planning && month) {
+                const dated = isDate(startDate)
+                await trips.insert({
+                  place_id: planning.id,
+                  planned_month: dated ? startDate.slice(0, 7) : month,
+                  status: 'planned',
+                  ...(dated ? { start_date: startDate, ...(isDate(endDate) ? { end_date: endDate } : {}) } : {}),
+                })
+              }
               setPlanning(null)
             }}
           >Add to plan</button>
