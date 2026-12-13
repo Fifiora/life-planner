@@ -648,5 +648,3 @@ p.muted a, .card p > a { color: var(--brand); text-decoration: underline; text-u
 .pick-banner { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 0.5rem 0.75rem; border-radius: var(--radius-control); background: var(--raised); }
 .unpinned { display: grid; gap: 0.5rem; margin: 0.75rem 0; }
 .unpinned-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-
-.map-pin.live i { background: #2563eb; box-shadow: 0 0 0 2px var(--card-solid), 0 0 0 6px color-mix(in srgb, #2563eb 28%, transparent); }

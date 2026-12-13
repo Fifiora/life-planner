@@ -6,7 +6,6 @@ import { TABLES } from './tables'
 export function buildExport(tables: Record<string, Record<string, unknown>[]>): string {
   const out: Record<string, Record<string, unknown>[]> = {}
   for (const [name, rows] of Object.entries(tables)) {
-    if (name === 'live_locations') continue // where someone is right now is never written to a file
     out[name] = rows.map((row) => {
       const { household_id: _omit, ...rest } = row
       return rest

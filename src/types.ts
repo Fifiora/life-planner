@@ -93,16 +93,6 @@ export interface TripItem {
   added_by: string
 }
 
-/** Where one phone is right now. One row per phone; it exists only while that phone is sharing. */
-export interface LiveLocation {
-  id: string
-  member_id: string
-  lat: number
-  lng: number
-  /** When the phone last reported, in ms since 1970. */
-  at: number
-}
-
 /** An extra cost on a trip (hotel, food, tickets). */
 export interface TripCost {
   id: string

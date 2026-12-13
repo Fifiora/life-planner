@@ -23,8 +23,7 @@ export function trimForSharing<T extends Record<string, Row[]>>(tables: T, today
   const recent = (rows: Row[] = []) => rows.filter((r) => String(r.date) >= cutoff)
   // The Google key (Settings) is the household's own and must never travel in a link someone else opens.
   const settings = tables.settings ? { settings: tables.settings.filter((r) => r.key !== 'google_places_key') } : {}
-  // Where someone is right now never travels in a link.
-  return { ...tables, ...settings, live_locations: [], routine_logs: recent(tables.routine_logs), activities: recent(tables.activities) }
+  return { ...tables, ...settings, routine_logs: recent(tables.routine_logs), activities: recent(tables.activities) }
 }
 
 export function buildViewLink(base: string, encoded: string): string {

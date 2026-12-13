@@ -15,7 +15,6 @@ export const TABLES = [
   'flights',
   'trip_items',
   'trip_costs',
-  'live_locations',
   'income',
   'bills',
   'settings',
