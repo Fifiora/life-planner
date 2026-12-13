@@ -83,7 +83,7 @@ describe('the live location switch', () => {
     renderTravel()
     await waitFor(() => expect(screen.getByRole('switch', { name: /Share my live location/ })).toHaveAttribute('aria-checked', 'false'))
     expect(localStorage.getItem('lp.loc.on')).toBe('0')
-    expect(screen.getByRole('status')).toHaveTextContent(/blocked/)
+    expect(screen.getByText(/Location is blocked for this page/)).toBeInTheDocument()
   })
 
   it('saves this phone\'s position while on, and deletes it when switched off', async () => {
