@@ -19,6 +19,7 @@ import { PinGate } from './ui/PinGate'
 import { TabBar } from './ui/TabBar'
 import { UnlockPreload } from './ui/UnlockPreload'
 import { ToastProvider } from './ui/Toast'
+import { LiveLocationProvider } from './ui/LiveLocation'
 
 function ViewBanner({ createdAt }: { createdAt?: string }) {
   const when = createdAt ? new Date(createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''
@@ -39,6 +40,7 @@ function Shell({ boot }: { boot: BootResult }) {
       <Ambient />
       <main className="app">
         {readOnly && <ViewBanner createdAt={boot.createdAt} />}
+        <LiveLocationProvider>
         <Routes>
           <Route path="/" element={<Today />} />
           <Route path="/calendar" element={<Calendar />} />
@@ -52,6 +54,7 @@ function Shell({ boot }: { boot: BootResult }) {
           {!readOnly && <Route path="/settings" element={<Settings />} />}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </LiveLocationProvider>
       </main>
       <TabBar showSettings={!readOnly} />
     </>

@@ -5,7 +5,10 @@ import Travel from '../src/screens/Travel'
 import { buildExport } from '../src/lib/export'
 import { trimForSharing } from '../src/lib/snapshot'
 import { LIVE_MAX_AGE_MS, ageLabel, isLive, shouldPublish } from '../src/lib/liveLocation'
+import { LiveLocationProvider } from '../src/ui/LiveLocation'
 import { renderScreen, saved, seedPlanner } from './seed'
+
+const renderTravel = () => renderScreen(<LiveLocationProvider><Travel /></LiveLocationProvider>)
 
 const put = (table: string, rows: unknown[]) => localStorage.setItem(`lp.data.${table}`, JSON.stringify(rows))
 const fix = (at: number, lat = 30, lng = -97) => ({ at, lat, lng })
@@ -61,16 +64,30 @@ describe('the live location switch', () => {
   })
   afterEach(() => vi.restoreAllMocks())
 
-  it('is off by default and starts nothing', async () => {
-    renderScreen(<Travel />)
+  it('is on by default and starts watching', async () => {
+    renderTravel()
     const sw = await screen.findByRole('switch', { name: /Share my live location/ })
-    expect(sw).toHaveAttribute('aria-checked', 'false')
+    expect(sw).toHaveAttribute('aria-checked', 'true')
+    expect(navigator.geolocation.watchPosition).toHaveBeenCalled()
+  })
+
+  it('stays off once this phone switched it off', async () => {
+    localStorage.setItem('lp.loc.on', '0')
+    renderTravel()
+    expect(await screen.findByRole('switch', { name: /Share my live location/ })).toHaveAttribute('aria-checked', 'false')
     expect(navigator.geolocation.watchPosition).not.toHaveBeenCalled()
   })
 
+  it('goes off, and stays off, if the browser blocks location', async () => {
+    ;(navigator.geolocation.watchPosition as ReturnType<typeof vi.fn>).mockImplementation((_ok: unknown, bad: (e: { code: number }) => void) => { bad({ code: 1 }); return 3 })
+    renderTravel()
+    await waitFor(() => expect(screen.getByRole('switch', { name: /Share my live location/ })).toHaveAttribute('aria-checked', 'false'))
+    expect(localStorage.getItem('lp.loc.on')).toBe('0')
+    expect(screen.getByRole('status')).toHaveTextContent(/blocked/)
+  })
+
   it('saves this phone\'s position while on, and deletes it when switched off', async () => {
-    renderScreen(<Travel />)
-    await userEvent.click(await screen.findByRole('switch', { name: /Share my live location/ }))
+    renderTravel()
     await waitFor(() => expect(watchCb).not.toBeNull())
     act(() => watchCb!({ coords: { latitude: 30.27, longitude: -97.74 } }))
     await waitFor(() => expect(saved('live_locations')).toHaveLength(1))
@@ -85,7 +102,7 @@ describe('the live location switch', () => {
       { id: 'loc-other', member_id: 'b', lat: 29.76, lng: -95.37, at: Date.now() - 2 * 60_000 },
       { id: 'loc-old', member_id: 'b', lat: 40, lng: -100, at: Date.now() - 60 * 60_000 },
     ])
-    renderScreen(<Travel />)
+    renderTravel()
     expect(await screen.findByText(/Ben · 2 min ago/)).toBeInTheDocument()
     expect(screen.getAllByText(/Ben ·/)).toHaveLength(1)
     expect(screen.getByText(/Showing Ben/)).toBeInTheDocument()
