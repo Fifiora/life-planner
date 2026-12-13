@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { MAX_ZOOM, MIN_ZOOM, TILE, arcPath, fitView, project, unproject, type LatLng } from '../lib/geo'
 
-export interface MapPin extends LatLng { id: string; label: string; kind: 'been' | 'going' | 'wish' | 'home' | 'found' }
+export interface MapPin extends LatLng { id: string; label: string; kind: 'been' | 'going' | 'wish' | 'home' | 'found' | 'live' }
 export interface MapArc { id: string; from: LatLng; to: LatLng; label: string }
 
 /** A small pan-and-zoom map made of OpenStreetMap tile images, with pins and flight arcs on top. */

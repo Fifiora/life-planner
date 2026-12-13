@@ -26,6 +26,7 @@ import { newId } from '../lib/ids'
 import { useSettings } from '../data/useSettings'
 import { isDate } from '../lib/calendar'
 import { fuelFor, fuelPrefs, routeKey } from '../lib/fuel'
+import { LiveLocationSwitch, useLiveLocation } from '../ui/LiveLocation'
 
 export default function Travel() {
   const places = useTable<Place>('places')
@@ -34,6 +35,7 @@ export default function Travel() {
   const tripItems = useTable<TripItem>('trip_items')
   const tripCosts = useTable<TripCost>('trip_costs')
   const settings = useSettings()
+  const live = useLiveLocation()
   const [found, setFound] = useState<Found | null>(null)
   const [focus, setFocus] = useState<{ lat: number; lng: number; n: number; zoom?: number } | null>(null)
   const [picking, setPicking] = useState<{ label: string; place: Place | null } | null>(null)
@@ -81,6 +83,7 @@ export default function Travel() {
   const pins: MapPin[] = [
     ...allPins.filter((p) => show[p.kind]),
     ...(home ? [{ id: 'home', label: home.label, lat: home.lat, lng: home.lng, kind: 'home' as const }] : []),
+    ...live.pins,
     ...(found ? [{ id: 'found', label: found.label, lat: found.lat, lng: found.lng, kind: 'found' as const }] : []),
   ]
   const arcs: MapArc[] = flights.rows
@@ -285,6 +288,7 @@ export default function Travel() {
           <span className="legend-chip static"><span className="map-pin home"><i /></span>Starting point</span>
           <span className="legend-chip static"><span className="map-dash" />Flight</span>
         </div>
+        <LiveLocationSwitch live={live} />
         <UnpinnedPlaces items={unpinned} missed={(p) => isMiss(p.id, p.name)} note={locateNote} locating={locating} canLocateAll={toLocate.length > 1} locateCount={toLocate.length} onFind={setPinning} onLocateAll={locateAll} />
         {picking && (
           <div className="pick-banner" role="status">
