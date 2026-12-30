@@ -422,7 +422,7 @@ describe('SyncEngine: what the server holds cannot be trusted blindly', () => {
     const { code, backend, b } = await pair()
     await forge(backend, code, { tbl: 'zzz' })
     const result = await b.engine.syncNow()
-    expect(result.rejected).toBe(1)
+    expect(result.rejected).toBe(0) // skipped quietly: not a damaged row, just a list this version does not have
     expect(b.local.tables.zzz).toBeUndefined()
   })
 })
