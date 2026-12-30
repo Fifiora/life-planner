@@ -514,6 +514,33 @@ describe('SyncEngine: unreadable rows are reported', () => {
   })
 })
 
+describe('SyncEngine: a row from a list this version does not have', () => {
+  // For example a location row left on the server by a feature that was later removed.
+  async function leftover(backend: FakeBackend, code: string) {
+    const key = await deriveKey(code)
+    backend.rows.set(`${HOUSEHOLD}|live_locations|loc-1`, { tbl: 'live_locations', id: 'loc-1', payload: await encryptRow(key, 'live_locations', row('loc-1'), { updated_at: 10, deleted: false }), deleted: false, updated_at: 10, seq: ++backend.seq })
+  }
+
+  it('does not stop a phone from joining', async () => {
+    const { code, backend, a, b } = await pair()
+    a.local.put('bills', row('good'))
+    await a.engine.syncNow()
+    await leftover(backend, code)
+    await expect(b.engine.replaceFromRemote()).resolves.toMatchObject({ pulled: 1 })
+    expect(b.local.rows('bills').map((r) => r.id)).toEqual(['good'])
+  })
+
+  it('is not reported as a change that could not be read', async () => {
+    const { code, backend, a, b } = await pair()
+    a.local.put('bills', row('good'))
+    await a.engine.syncNow()
+    await leftover(backend, code)
+    await b.engine.syncNow()
+    expect(b.engine.status.message ?? '').not.toMatch(/could not be read/)
+    expect(b.local.rows('bills').map((r) => r.id)).toEqual(['good'])
+  })
+})
+
 describe('SyncEngine: two local rows with the same id', () => {
   it('settles on the last one and stops re-sending it', async () => {
     const { backend, a, b } = await pair()

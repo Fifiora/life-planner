@@ -217,6 +217,8 @@ export class SyncEngine {
       if (page.length === 0) break
       for (const r of page) {
         cursor = Math.max(cursor, r.seq ?? 0)
+        // A row from a list this version does not have (left by a newer or removed feature) is not a wrong code: skip it.
+        if (!KNOWN_TABLES.includes(r.tbl)) continue
         const row = await this.open(r)
         if (row === undefined) {
           unreadable++
@@ -475,6 +477,7 @@ export class SyncEngine {
     const opened: { r: SyncRow; row: Row | null }[] = []
     for (const r of page) {
       maxSeq = Math.max(maxSeq, r.seq ?? 0)
+      if (!KNOWN_TABLES.includes(r.tbl)) continue // not an error: a list this version does not have
       const row = await this.open(r)
       if (row === undefined) result.rejected++
       else opened.push({ r, row })
