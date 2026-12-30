@@ -16,7 +16,8 @@ const SNAPSHOT_KEY = 'lp.snapshot'
 /** The planner locked with a passphrase that is published alongside the site (if there is one). */
 export async function fetchPreload(): Promise<PreloadFile | null> {
   try {
-    const res = await fetch('./preload.enc.json', { cache: 'no-store' })
+    // A weak connection must not leave the page blank: give up after a few seconds and open the planner.
+    const res = await fetch('./preload.enc.json', { cache: 'no-store', signal: typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(4000) : undefined })
     if (!res.ok) return null
     const data: unknown = await res.json()
     return isPreloadFile(data) ? data : null

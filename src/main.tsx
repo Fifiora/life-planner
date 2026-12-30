@@ -34,4 +34,10 @@ async function main() {
   )
 }
 
-void main()
+main().catch((err) => {
+  // Never leave a blank page: say what happened and offer a reload.
+  console.error(err)
+  const root = document.getElementById('root')
+  if (!root) return
+  root.innerHTML = '<div class="app"><div class="card"><h2>The planner could not start</h2><p>Your saved data is still on this phone. Check your connection and reload.</p><button type="button" class="btn btn-primary" onclick="location.reload()">Reload</button></div></div>'
+})

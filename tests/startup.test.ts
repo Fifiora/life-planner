@@ -133,3 +133,12 @@ describe('startup', () => {
     })
   })
 })
+
+describe('a slow connection', () => {
+  it('asks the preload with a time limit, and opens the planner if the request is cut off', async () => {
+    fetchMock.mockRejectedValue(Object.assign(new Error('timed out'), { name: 'TimeoutError' }))
+    const boot = await startup('')
+    expect(boot.mode).toBe('own')
+    expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal)
+  })
+})
