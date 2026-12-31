@@ -21,8 +21,8 @@ export function makeSnapshot(tables: Record<string, Row[]>, now: Date = new Date
 export function trimForSharing<T extends Record<string, Row[]>>(tables: T, today: string): T {
   const cutoff = addDays(today, -KEEP_LOG_DAYS)
   const recent = (rows: Row[] = []) => rows.filter((r) => String(r.date) >= cutoff)
-  // The Google key (Settings) is the household's own and must never travel in a link someone else opens.
-  const settings = tables.settings ? { settings: tables.settings.filter((r) => r.key !== 'google_places_key') } : {}
+  // The Google key (Settings) and the shared PIN's hash are the household's own and must never travel in a link someone else opens.
+  const settings = tables.settings ? { settings: tables.settings.filter((r) => r.key !== 'google_places_key' && r.key !== 'household_pin') } : {}
   return { ...tables, ...settings, routine_logs: recent(tables.routine_logs), activities: recent(tables.activities) }
 }
 

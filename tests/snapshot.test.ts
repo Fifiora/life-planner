@@ -119,3 +119,10 @@ describe('view-only links and the Google key', () => {
     expect(JSON.stringify(out)).not.toContain('SECRET')
   })
 })
+
+describe('the shared PIN never travels in a view-only link', () => {
+  it('is dropped with the Google key, and ordinary settings stay', () => {
+    const out = trimForSharing({ settings: [{ id: 'a', key: 'household_pin', value: '{"hash":"x"}' }, { id: 'b', key: 'google_places_key', value: 'K' }, { id: 'c', key: 'home_name', value: 'Houston' }] }, '2026-12-01')
+    expect(out.settings.map((r) => r.key)).toEqual(['home_name'])
+  })
+})

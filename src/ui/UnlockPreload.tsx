@@ -102,13 +102,13 @@ export function UnlockPreload({
           {error && <p role="alert" className="error">{error}</p>}
         </div>
       )}
-      <p className="mt">
-        <button type="button" className="plain-btn muted" onClick={skip}>Start empty instead</button>
-      </p>
       {!snapshot && (
         <div className="mt">
           {!joining ? (
-            <button type="button" className="plain-btn muted" onClick={() => setJoining(true)}>Join a shared planner with a code</button>
+            <>
+              <p className="muted small">Already using the planner on another phone? Join it with its code instead of starting a new copy.</p>
+              <button type="button" className="btn block" onClick={() => setJoining(true)}>Join a shared planner with a code</button>
+            </>
           ) : (
             <div className="card">
               <JoinForm warning="This phone will become a copy of the shared planner." onCancel={() => setJoining(false)} />
@@ -116,6 +116,9 @@ export function UnlockPreload({
           )}
         </div>
       )}
+      <p className="mt">
+        <button type="button" className="plain-btn muted" onClick={skip}>Start empty instead</button>
+      </p>
     </div>
   )
 }

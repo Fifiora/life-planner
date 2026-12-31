@@ -3,9 +3,11 @@ import { shouldLock } from '../lib/lockPolicy'
 import { isPinRecord, verifyPin, type PinRecord } from '../lib/pin'
 import { effectivePin, pinSignature, subscribePin } from '../lib/pinStore'
 import { eraseThisPhone, reloadApp } from '../lib/session'
+import { stopSyncing } from '../data/syncRuntime'
 import { Icon } from './Icon'
 
 const eraseAndReload = () => {
+  stopSyncing() // before the data goes, so the empty phone is never mistaken for deletes
   eraseThisPhone()
   reloadApp()
 }

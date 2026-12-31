@@ -22,6 +22,20 @@ export default function Finance() {
   const [month, setMonth] = useState(monthKeyCT())
   const [tab, setTab] = useState<Tab>('Overview')
   const f = useFinance(month)
+  // A phone left open over a month-end must not keep ticking bills into the old month: follow the calendar unless the person went to another month.
+  const nowKey = useRef(monthKeyCT())
+  useEffect(() => {
+    const check = () => {
+      const key = monthKeyCT()
+      if (key === nowKey.current) return
+      const old = nowKey.current
+      nowKey.current = key
+      setMonth((m) => (m === old ? key : m))
+    }
+    document.addEventListener('visibilitychange', check)
+    const t = setInterval(check, 60_000)
+    return () => { document.removeEventListener('visibilitychange', check); clearInterval(t) }
+  }, [])
   const listRef = useRef<HTMLDivElement>(null)
 
   // keep the chosen tab in view on a narrow phone, and let the arrow keys move between tabs

@@ -10,6 +10,7 @@ export function logOut(local: Storage = localStorage, session: Storage = session
 }
 
 /** Remove everything the planner saved on this phone (and nothing else). */
+/** Callers must stopSyncing() first, or an emptied phone could be read as "everything was deleted" and sent to the shared copy. */
 export function eraseThisPhone(local: Storage = localStorage, session: Storage = sessionStorage, idb: Pick<IDBFactory, 'deleteDatabase'> | undefined = typeof indexedDB === 'undefined' ? undefined : indexedDB): void {
   for (const store of [local, session]) {
     for (const key of Object.keys(store)) if (key.startsWith('lp.')) store.removeItem(key)

@@ -4,6 +4,7 @@ import { setThemeChoice, type ThemeChoice } from '../lib/theme'
 import { useState, useSyncExternalStore } from 'react'
 import { useHousehold } from '../data/household'
 import { getAllRows, replaceMany } from '../data/tableStore'
+import { stopSyncing } from '../data/syncRuntime'
 import { useSettings } from '../data/useSettings'
 import { FUEL_DEFAULTS } from '../lib/fuel'
 import { useTable } from '../data/useTable'
@@ -337,7 +338,7 @@ export default function Settings() {
           <div className="callout bad">
             <p>This deletes everything saved on this phone: routines, bills, ticks, your PIN and any shared copy. Download a backup first if you might need it.</p>
             <div className="actions">
-              <button type="button" className="btn btn-danger" onClick={() => { eraseThisPhone(); reloadApp() }}>Yes, erase everything</button>
+              <button type="button" className="btn btn-danger" onClick={() => { stopSyncing(); eraseThisPhone(); reloadApp() }}>Yes, erase everything</button>
               <button type="button" className="btn" onClick={() => setConfirmErase(false)}>Cancel</button>
             </div>
           </div>
