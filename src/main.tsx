@@ -34,6 +34,13 @@ async function main() {
   )
 }
 
+// Keep a copy of the app on the phone so it still opens with no signal (not while developing).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => undefined)
+  })
+}
+
 main().catch((err) => {
   // Never leave a blank page: say what happened and offer a reload.
   console.error(err)
