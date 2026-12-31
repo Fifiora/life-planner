@@ -27,6 +27,7 @@ export class ErrorBoundary extends Component<Props, { failed: boolean }> {
           </p>
           <div className="actions">
             <button type="button" className="btn btn-primary" onClick={() => this.setState({ failed: false })}>Try again</button>
+            <button type="button" className="btn" onClick={() => window.location.reload()}>Reload the page</button>
             {hasSharedCopy && (
               <button type="button" className="btn btn-danger" onClick={this.props.onRemoveCopy ?? removeSharedCopy}>
                 Remove the shared copy

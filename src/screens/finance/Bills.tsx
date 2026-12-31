@@ -38,6 +38,7 @@ export function Bills({ f, month }: { f: FinanceData; month: string }) {
   const pct = progress.pct
 
   async function togglePaid(bill: Bill) {
+    if (readOnly) return
     // Both phones ticking the same bill must meet in one row (same id), and un-ticking clears every copy that already exists.
     const existing = f.payments.rows.filter((p) => p.bill_id === bill.id && p.month === month)
     if (existing.length > 0) for (const p of existing) await f.payments.remove(p.id)
@@ -50,6 +51,7 @@ export function Bills({ f, month }: { f: FinanceData; month: string }) {
   }
 
   async function markPayoff(b: Bill) {
+    if (readOnly) return // a view-only copy changes nothing, and gets no confetti
     await f.bills.update(b.id, withPaidMonth({ paid: !b.paid, paid_amount: null }, monthKeyCT()))
     if (!b.paid) cheer()
   }
@@ -62,6 +64,7 @@ export function Bills({ f, month }: { f: FinanceData; month: string }) {
   }
 
   async function savePaid(n: number, options?: { makePlan: boolean }) {
+    if (readOnly) return
     if (!paying) return
     const { bill, payment } = paying
     if (bill.kind === 'one_time') {
