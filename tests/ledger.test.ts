@@ -297,3 +297,22 @@ describe('categoryBreakdown', () => {
     expect(d.rows.map((r) => r.label)).toEqual(['Dinner'])
   })
 })
+
+describe('grocery receipts and the food bill', () => {
+  const food: Bill = { id: 'f1', name: 'Food', amount: 600, category: 'food', kind: 'recurring', due_month: null, paid: false }
+  const paid: BillPayment = { id: 'pay1', bill_id: 'f1', month: '2026-11', paid_on: '2026-11-02' }
+  const receipt = (id: string, amount: number): Expense => ({ id, date: '2026-11-10', amount, category: 'groceries', note: 'HEB', member_id: 'a' })
+
+  it('counts the food bill once: receipts use up the budget, they do not add to it', () => {
+    const a = monthActuals([food], [paid], [receipt('r1', 200)], '2026-11')
+    expect(a.spent).toBe(600)
+    expect(a.spentByCategory.groceries).toBe(200)
+    expect(a.spentByCategory.food).toBe(400)
+  })
+  it('counts the extra when receipts go over the budget', () => {
+    expect(monthActuals([food], [paid], [receipt('r1', 700)], '2026-11').spent).toBe(700)
+  })
+  it('does not change a month with no receipts', () => {
+    expect(monthActuals([food], [paid], [], '2026-11').spent).toBe(600)
+  })
+})

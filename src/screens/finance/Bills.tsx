@@ -38,9 +38,10 @@ export function Bills({ f, month }: { f: FinanceData; month: string }) {
   const pct = progress.pct
 
   async function togglePaid(bill: Bill) {
-    const existing = f.payments.rows.find((p) => p.bill_id === bill.id && p.month === month)
-    if (existing) await f.payments.remove(existing.id)
-    else await f.payments.insert({ bill_id: bill.id, month, paid_on: todayCT(), member_id: me.id })
+    // Both phones ticking the same bill must meet in one row (same id), and un-ticking clears every copy that already exists.
+    const existing = f.payments.rows.filter((p) => p.bill_id === bill.id && p.month === month)
+    if (existing.length > 0) for (const p of existing) await f.payments.remove(p.id)
+    else await f.payments.insert({ id: `pay-${bill.id}-${month}`, bill_id: bill.id, month, paid_on: todayCT(), member_id: me.id })
   }
 
   function cheer() {

@@ -46,7 +46,7 @@ function parseAmount(text: string): number | null {
 }
 
 /** Reads a bank export: a header row, then Date / Description / Amount (or Debit and Credit) columns. */
-export function parseBankCsv(text: string): BankRow[] {
+export function parseBankCsv(text: string, opts: { chargesPositive?: boolean } = {}): BankRow[] {
   const lines = text.replace(/^﻿/, '').split(/\r?\n/).filter((l) => l.trim() !== '')
   if (lines.length === 0) throw new Error('That file is empty.')
   const header = parseLine(lines[0]).map((h) => h.toLowerCase())
@@ -65,7 +65,11 @@ export function parseBankCsv(text: string): BankRow[] {
     const date = parseDate(cells[dateCol] ?? '')
     if (!date) continue
     let amount: number | null = null
-    if (amountCol >= 0) amount = parseAmount(cells[amountCol] ?? '')
+    // Some card exports list purchases as positive numbers: flip a single Amount column so charges are negative.
+    if (amountCol >= 0) {
+      amount = parseAmount(cells[amountCol] ?? '')
+      if (amount !== null && opts.chargesPositive) amount = -amount
+    }
     if (amount === null) {
       const debit = parseAmount(cells[debitCol] ?? '')
       const credit = parseAmount(cells[creditCol] ?? '')

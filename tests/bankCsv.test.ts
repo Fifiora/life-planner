@@ -59,3 +59,15 @@ describe('newBankRows', () => {
     expect(newBankRows(existing, parsed, 'a')).toHaveLength(1)
   })
 })
+
+describe('a card file where purchases are positive', () => {
+  const csv = 'Date,Description,Amount\n11/03/2026,HEB,54.20\n11/04/2026,Payment thank you,-500.00\n'
+  it('is read as income by default', () => {
+    expect(parseBankCsv(csv)[0].amount).toBe(54.2)
+  })
+  it('turns purchases into spending when told so, and leaves debit/credit files alone', () => {
+    expect(parseBankCsv(csv, { chargesPositive: true }).map((r) => r.amount)).toEqual([-54.2, 500])
+    const split = 'Posting Date,Details,Debit,Credit\n11/05/2026,Netflix,15.49,\n'
+    expect(parseBankCsv(split, { chargesPositive: true })[0].amount).toBe(-15.49)
+  })
+})

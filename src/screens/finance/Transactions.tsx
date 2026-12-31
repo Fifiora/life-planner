@@ -35,6 +35,8 @@ export function Transactions({ f, month }: { f: FinanceData; month: string }) {
   const [filter, setFilter] = useState<LedgerFilter>({ search: '', kind: 'all', category: 'all', sort: 'date', dir: 'desc' })
   const [preview, setPreview] = useState<{ rows: ReturnType<typeof newBankRows>; skipped: number } | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
+  const [csvText, setCsvText] = useState<string | null>(null)
+  const [chargesPositive, setChargesPositive] = useState(false)
   const [editRow, setEditRow] = useState<LedgerRow | null>(null)
 
   const { flex } = f
@@ -69,7 +71,18 @@ export function Transactions({ f, month }: { f: FinanceData; month: string }) {
   async function chooseFile(file: File | undefined) {
     if (!file) return
     try {
-      const parsed = parseBankCsv(await readFileText(file))
+      const text = await readFileText(file)
+      setCsvText(text)
+      showPreview(text, chargesPositive)
+    } catch (err) {
+      setPreview(null)
+      setImportError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  function showPreview(text: string, positive: boolean) {
+    try {
+      const parsed = parseBankCsv(text, { chargesPositive: positive })
       const rows = newBankRows(f.expenses.rows, parsed, me.id)
       setPreview({ rows, skipped: parsed.length - rows.length })
       setImportError(null)
@@ -152,6 +165,9 @@ export function Transactions({ f, month }: { f: FinanceData; month: string }) {
       <section className="card">
         <h2>Import from your bank</h2>
         <p className="muted small">Download a statement as CSV from your bank (Date, Description, Amount) and import it. Lines are sorted into categories (you can change any), and lines imported before are skipped. Once a month has bank lines, they are used instead of ticked-off bills so nothing counts twice.</p>
+        <label htmlFor="bank-positive" style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+          <input id="bank-positive" type="checkbox" checked={chargesPositive} onChange={(e) => { setChargesPositive(e.target.checked); if (csvText) showPreview(csvText, e.target.checked) }} /> Purchases are positive numbers in this file (some credit cards do this)
+        </label>
         <label className="label" htmlFor="bank-csv">Import bank CSV</label>
         <input id="bank-csv" className="input" type="file" accept=".csv,text/csv" onChange={(e) => { void chooseFile(e.target.files?.[0]); e.target.value = '' }} />
         {importError && <p role="alert" className="error">{importError}</p>}

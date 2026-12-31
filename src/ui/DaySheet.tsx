@@ -4,6 +4,7 @@ import type { RoutineData } from '../data/useRoutineData'
 import type { EventValues, useEvents } from '../data/useEvents'
 import { useTable } from '../data/useTable'
 import { eventOccurrences, routinesOn } from '../lib/calendar'
+import { addDays } from '../lib/dates'
 import { to12h } from '../lib/format'
 import type { TravelEntry } from '../lib/tripDates'
 import type { CalEvent, NightOption, Routine } from '../types'
@@ -26,7 +27,8 @@ export function DaySheet({ date, onClose, data, events, travel = [] }: { date: s
 
   const routineRow = (r: Routine) => {
     const mine = data.logs.find((l) => l.routine_id === r.id && l.date === date && l.done && (r.shared || l.member_id === data.me.id))
-    const canTick = date === today && !readOnly && !r.time_rule
+    // today, and up to a week back so a forgotten tick can be put right
+    const canTick = date <= today && date >= addDays(today, -7) && !readOnly && !r.time_rule
     return (
       <li key={r.id} className="list-row">
         <span className="mdot" style={{ background: `var(--${r.bucket})` }} />
@@ -35,8 +37,8 @@ export function DaySheet({ date, onClose, data, events, travel = [] }: { date: s
             <input
               type="checkbox"
               className="tick"
-              checked={Boolean(data.myLogToday(r)?.done)}
-              onChange={() => void (data.myLogToday(r)?.done ? data.untick(r) : data.tick(r))}
+              checked={Boolean(data.myLogOn(r, date)?.done)}
+              onChange={() => void (data.myLogOn(r, date)?.done ? data.untick(r, date) : data.tick(r, undefined, date))}
             />{' '}
             <span>{r.name}</span>
           </label>

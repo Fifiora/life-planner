@@ -37,10 +37,14 @@ export function paidItems(bills: Bill[], payments: BillPayment[], expenses: Expe
     const full = b.kind === 'one_time' ? (b.due_month === month ? payoffPaid(b) : 0) : (paidBy.get(b.id) ?? 0)
     if (full > 0) items.push({ bill: b, amount: full, full, payment: b.kind === 'recurring' ? byPayment.get(b.id) : undefined })
   }
-  const bank = expenses.filter((e) => e.date.slice(0, 7) === month && e.source === 'bank' && kindOf(e) === 'expense')
-  if (!expenses.some((e) => e.date.slice(0, 7) === month && e.source === 'bank')) return items
+  // Bank lines stand for the bills in their category. So do grocery receipts for the food bill: the food bill is the groceries budget, not extra spending.
+  const covers = expenses.filter((e) => e.date.slice(0, 7) === month && kindOf(e) === 'expense' && (e.source === 'bank' || normCategory(e.category) === 'groceries'))
+  if (covers.length === 0 && !expenses.some((e) => e.date.slice(0, 7) === month && e.source === 'bank')) return items
   const room = new Map<string, number>()
-  for (const e of bank) room.set(normCategory(e.category), (room.get(normCategory(e.category)) ?? 0) + e.amount)
+  for (const e of covers) {
+    const key = normCategory(e.category) === 'groceries' ? 'food' : normCategory(e.category)
+    room.set(key, (room.get(key) ?? 0) + e.amount)
+  }
   return items
     .sort((a, b) => b.full - a.full)
     .map((item) => {

@@ -35,18 +35,18 @@ export function useRoutineData() {
     }
   }
 
-  const tick = (r: Routine, value?: string) =>
+  const tick = (r: Routine, value?: string, onDay?: string) =>
     once(r, async () => {
-      const day = todayCT() // fresh: the screen may have been open overnight
+      const day = onDay ?? todayCT() // fresh: the screen may have been open overnight
       const done = r.time_rule && value ? meetsTimeRule(r.time_rule, value) : true
       const existing = myLogOn(r, day)
       if (existing) await logTable.update(existing.id, { done, value: value ?? null })
       else await logTable.insert({ routine_id: r.id, member_id: me.id, date: day, done, value: value ?? null })
     })
 
-  const untick = (r: Routine) =>
+  const untick = (r: Routine, onDay?: string) =>
     once(r, async () => {
-      const existing = myLogOn(r, todayCT())
+      const existing = myLogOn(r, onDay ?? todayCT())
       if (existing) await logTable.remove(existing.id)
     })
 
@@ -66,6 +66,7 @@ export function useRoutineData() {
     loading: routineTable.loading || logTable.loading,
     error: routineTable.error ?? logTable.error,
     myLogToday,
+    myLogOn,
     tick,
     untick,
     saveRoutine,
