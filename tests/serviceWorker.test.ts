@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
-import vm from 'node:vm'
+import swSource from '../public/sw.js?raw'
 
 type Handler = (e: { request: unknown; respondWith: (p: Promise<unknown>) => void; waitUntil?: (p: Promise<unknown>) => void }) => void
 
@@ -22,7 +21,7 @@ function load(opts: { online: boolean; origin?: string }) {
     fetch: async (req: { url: string }) => { fetched.push(req.url); if (!opts.online) throw new Error('offline'); return response(`net:${req.url}`) },
     URL, setTimeout, Promise, Error,
   }
-  vm.runInNewContext(readFileSync('public/sw.js', 'utf8'), ctx)
+  new Function('self', 'caches', 'fetch', 'URL', 'setTimeout', swSource)(ctx.self, ctx.caches, ctx.fetch, URL, setTimeout)
   const request = (url: string, mode = 'cors', method = 'GET') => ({ url, mode, method })
   const run = async (req: ReturnType<typeof request>) => {
     let out: Promise<unknown> | null = null
