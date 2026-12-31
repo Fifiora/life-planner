@@ -49,3 +49,22 @@ describe('one-off bills added for a month', () => {
     expect(p.items[0].bill.id).toBe('b3')
   })
 })
+
+describe('a monthly bill that was paid off', () => {
+  const loan: Bill = { ...rent, id: 'b9', name: 'Loan', amount: 300, end_month: '2026-11' }
+  it('counts up to and including its end month, then drops out', () => {
+    expect(effectiveBills([rent, loan], [], '2026-10').map((b) => b.name)).toEqual(['Rent', 'Loan'])
+    expect(effectiveBills([rent, loan], [], '2026-11').map((b) => b.name)).toEqual(['Rent', 'Loan'])
+    expect(effectiveBills([rent, loan], [], '2026-12').map((b) => b.name)).toEqual(['Rent'])
+  })
+  it('stops adding to the month budget after it ends', () => {
+    const view = (m: string) => monthView(5000, effectiveBills([rent, loan], [], m), 500, m).recurring
+    expect(view('2026-11')).toBe(2000)
+    expect(view('2026-12')).toBe(1700)
+  })
+  it('does not touch payoffs, and keeps the same list when nothing has ended', () => {
+    expect(effectiveBills([loan, payoff], [], '2027-03').map((b) => b.name)).toEqual(['Card'])
+    const bills = [rent]
+    expect(effectiveBills(bills, [], '2027-03')).toBe(bills)
+  })
+})

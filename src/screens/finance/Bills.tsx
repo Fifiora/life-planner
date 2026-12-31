@@ -4,7 +4,7 @@ import { useState } from 'react'
 import type { FinanceData } from '../../data/useFinance'
 import { useHousehold } from '../../data/household'
 import { monthKeyCT, todayCT } from '../../lib/dates'
-import { billsPaidSummary, categoryTotals, monthPaidProgress, normCategory, paymentAmount, paymentPatch, payoffPaid, payoffPatch } from '../../lib/finance2'
+import { billsPaidSummary, categoryTotals, monthPaidProgress, normCategory, paymentAmount, paymentPatch, payoffPaid, payoffPatch, withPaidMonth } from '../../lib/finance2'
 import { cap, money, monthLabel } from '../../lib/format'
 import type { Bill, BillPayment } from '../../types'
 import { AmountSheet } from '../../ui/AmountSheet'
@@ -33,7 +33,7 @@ export function Bills({ f, month }: { f: FinanceData; month: string }) {
     ...c,
     bills: recurring.filter((b) => normCategory(b.category) === c.category).sort((a, b) => b.amount - a.amount),
   }))
-  const oneTime = f.bills.rows.filter((b) => b.kind === 'one_time' && !b.one_off).sort((a, b) => (a.due_month ?? '').localeCompare(b.due_month ?? ''))
+  const oneTime = f.bills.rows.filter((b) => b.kind === 'one_time' && !b.one_off && (!b.paid || b.due_month === month || b.paid_month === month)).sort((a, b) => (a.due_month ?? '').localeCompare(b.due_month ?? ''))
   const addedThisMonth = f.bills.rows.filter((b) => b.one_off && b.kind === 'one_time' && b.due_month === month).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name))
   const pct = progress.pct
 
@@ -49,7 +49,7 @@ export function Bills({ f, month }: { f: FinanceData; month: string }) {
   }
 
   async function markPayoff(b: Bill) {
-    await f.bills.update(b.id, { paid: !b.paid, paid_amount: null })
+    await f.bills.update(b.id, withPaidMonth({ paid: !b.paid, paid_amount: null }, monthKeyCT()))
     if (!b.paid) cheer()
   }
 
@@ -64,7 +64,7 @@ export function Bills({ f, month }: { f: FinanceData; month: string }) {
     if (!paying) return
     const { bill, payment } = paying
     if (bill.kind === 'one_time') {
-      await f.bills.update(bill.id, payoffPatch(bill, n))
+      await f.bills.update(bill.id, withPaidMonth(payoffPatch(bill, n), monthKeyCT()))
       if (!bill.paid && n >= bill.amount) cheer()
     } else if (payment) {
       if (options?.makePlan) {
@@ -162,6 +162,7 @@ export function Bills({ f, month }: { f: FinanceData; month: string }) {
                 />
                 <span className="bill-main">
                   <button type="button" className="plain-btn bill-name" onClick={() => setEditing(b)}>{b.name}</button>
+                  {b.end_month && <span className="muted small">ends after {monthLabel(b.end_month)}</span>}
                   <select
                     className={`mini-select status-select${b.cancel_status ? ` ${b.cancel_status}` : ''}`}
                     aria-label={`Cancel status for ${b.name}`}
@@ -248,7 +249,7 @@ export function Bills({ f, month }: { f: FinanceData; month: string }) {
             onSave={async (values) => {
               const base = f.billsBase.rows.find((b) => b.id === editing.id)?.amount ?? editing.amount
               const patch = { ...values }
-              if (editing.kind === 'one_time' && values.amount !== editing.amount && payoffPaid(editing) > 0) Object.assign(patch, payoffPatch({ ...editing, amount: values.amount as number }, payoffPaid(editing)))
+              if (editing.kind === 'one_time' && values.amount !== editing.amount && payoffPaid(editing) > 0) Object.assign(patch, withPaidMonth(payoffPatch({ ...editing, amount: values.amount as number }, payoffPaid(editing)), editing.paid_month ?? monthKeyCT()))
               if (values.amount === editing.amount) patch.amount = base
               else if (editing.kind === 'recurring') {
                 await pinPayments(f, { ...editing, amount: base }, monthKeyCT())
@@ -259,6 +260,21 @@ export function Bills({ f, month }: { f: FinanceData; month: string }) {
             }}
             onDelete={async () => { await f.bills.remove(editing.id); setEditing(null) }}
           />
+        )}
+        {editing && editing.kind === 'recurring' && !readOnly && (
+          <div className="stack mt">
+            {editing.end_month ? (
+              <>
+                <p className="muted small">This bill ends after {monthLabel(editing.end_month)}. Earlier months keep it; later months leave it out.</p>
+                <button type="button" className="btn" onClick={async () => { await f.bills.update(editing.id, { end_month: null }); setEditing(null) }}>Bring it back</button>
+              </>
+            ) : (
+              <>
+                <p className="muted small">Paid off or cancelled? It stays in {monthLabel(month)} and earlier months, and is left out of every month after.</p>
+                <button type="button" className="btn" onClick={async () => { await f.bills.update(editing.id, { end_month: month }); setEditing(null) }}>{`Paid off: stop after ${monthLabel(month)}`}</button>
+              </>
+            )}
+          </div>
         )}
       </Sheet>
     </>

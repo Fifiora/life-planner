@@ -56,7 +56,8 @@ describe('PayoffCard', () => {
     expect(screen.getByText(/47 days left/)).toBeInTheDocument()
     expect(screen.getByRole('progressbar', { name: /payoffs cleared/i })).toHaveAttribute('aria-valuenow', '73')
     expect(screen.getByText('Overdue')).toBeInTheDocument()
-    expect(screen.getByText('Card A')).toBeInTheDocument()
+    expect(screen.queryByText('Card A')).toBeNull() // cleared payoffs are counted, not listed again
+    expect(screen.getByText('1 cleared ✓')).toBeInTheDocument()
   })
   it('celebrates when everything is cleared', () => {
     render(<PayoffCard payoff={{ total: 100, paid: 100, remaining: 0, pct: 100, daysLeft: 10, overdue: [], items: [] }} deadlineLabel="Jan 1, 2027" />)

@@ -15,9 +15,10 @@ export function PayoffCard({ payoff, deadlineLabel }: { payoff: PayoffProgress; 
       ) : (
         <p className="bar-text">Still to pay: <strong>{money(remaining)}</strong> of {money(total)} · {when}</p>
       )}
-      {items.length > 0 && (
+      {items.some((i) => i.status === 'paid') && <p className="muted small">{items.filter((i) => i.status === 'paid').length} cleared ✓</p>}
+      {items.some((i) => i.status !== 'paid') && (
         <ul className="list">
-          {items.map(({ bill, status }) => (
+          {items.filter((i) => i.status !== 'paid').map(({ bill, status }) => (
             <li key={bill.id} className="list-row">
               <span className="grow">
                 <strong>{bill.name}</strong>

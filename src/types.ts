@@ -44,6 +44,8 @@ export interface Bill {
   cancel_status?: '' | 'could' | 'cancelled' // marking a subscription as one you could cancel / did cancel
   one_off?: boolean // a bill added for one month only (not a payoff): it counts in its due month and stays out of the payoff progress
   paid_amount?: number | null // payoffs: what has really been paid (part of it, or more); empty means none, or all once paid
+  paid_month?: string | null // payoffs: the month (YYYY-MM) it was cleared in, so it is listed there and not in later months
+  end_month?: string | null // monthly bills: the last month (YYYY-MM) it applies to; later months leave it out and earlier ones keep it
 }
 
 export interface Income {

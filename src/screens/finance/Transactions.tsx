@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import type { FinanceData } from '../../data/useFinance'
 import { useHousehold } from '../../data/household'
-import { todayCT } from '../../lib/dates'
-import { defaultExpenseDate, normCategory, paymentPatch, payoffPatch, payoffPaid } from '../../lib/finance2'
+import { monthKeyCT, todayCT } from '../../lib/dates'
+import { defaultExpenseDate, normCategory, paymentPatch, payoffPatch, payoffPaid, withPaidMonth } from '../../lib/finance2'
 import { newBankRows, parseBankCsv } from '../../lib/bankCsv'
 import { readFileText } from '../../lib/files'
 import { receiptStore } from '../../lib/receipts'
@@ -61,7 +61,7 @@ export function Transactions({ f, month }: { f: FinanceData; month: string }) {
   async function saveAmount(n: number) {
     if (!editRow) return
     if (editRow.kind === 'bill' && editedBill) await f.payments.update(editRow.rawId, paymentPatch(editedBill, n))
-    else if (editRow.kind === 'payoff' && editedBill) await f.bills.update(editedBill.id, payoffPatch(editedBill, n))
+    else if (editRow.kind === 'payoff' && editedBill) await f.bills.update(editedBill.id, withPaidMonth(payoffPatch(editedBill, n), monthKeyCT()))
     else if (editRow.kind === 'savings') await f.savings.update(editRow.rawId, { amount: n })
     setEditRow(null)
   }

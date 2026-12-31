@@ -55,6 +55,9 @@ export const paymentPatch = (bill: Bill, amount: number): Partial<BillPayment> =
 export const payoffPatch = (bill: Bill, amount: number): Partial<Bill> =>
   amount >= bill.amount ? { paid: true, paid_amount: amount === bill.amount ? null : amount } : { paid: false, paid_amount: amount }
 
+/** Records which month a payoff was cleared in (and forgets it when it is no longer cleared). */
+export const withPaidMonth = (patch: Partial<Bill>, month: string): Partial<Bill> => ({ ...patch, paid_month: patch.paid ? month : null })
+
 /** Money paid per monthly bill for `month`, adding up every payment recorded for it. */
 export function paidPerBill(bills: Bill[], payments: BillPayment[], month: string): Map<string, number> {
   const byId = new Map(bills.map((b) => [b.id, b]))
